@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A T-rex that moves with you</title>
+<style>
+body{font:16px/1.55 -apple-system,Helvetica,Arial,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#172b4d}
+table{border-collapse:collapse;margin:12px 0}
+th,td{border:1px solid #c1c7d0;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#f4f5f7}
+.hint{background:#fffae6;border:1px solid #ffe380;padding:10px 14px;font-size:14px}
+</style>
+</head>
+<body>
+<p class="hint">To paste into Confluence: press Cmd+A, then Cmd+C here, then Cmd+V in the Confluence page. Delete this yellow box after pasting.</p>
+
+<h1>A T-rex that moves with you</h1>
+
+<p>Animating a 3D dinosaur usually takes weeks of hand work or a motion-capture suit costing thousands. In this project a webcam and two kinds of artificial intelligence are enough: <strong>neural networks that watch</strong> your body and turn it into motion, and <strong>a language model that understands</strong> a sentence and turns it into a performance.</p>
+
+<h2>How it works at a glance</h2>
+<p>Two paths drive the same T-rex skeleton in Blender, using the same 25 values.</p>
+<table>
+  <thead>
+    <tr><th>Path</th><th>1. Input</th><th>2. AI</th><th>3. Result</th><th>4. Output</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Vision</strong> (motion capture)</td>
+      <td>Webcam: 15 frames per second of your whole body</td>
+      <td><strong>Neural networks</strong>: 3D skeleton, lips, 21 points per hand</td>
+      <td>Angles: head, torso, legs, arms, mouth, fingers (25 values)</td>
+      <td>Blender: the T-rex's 44 bones move live</td>
+    </tr>
+    <tr>
+      <td><strong>Language</strong> (AI director)</td>
+      <td>A sentence: "the T-rex sniffs the air and roars"</td>
+      <td><strong>LLM on the Mac</strong>: Apple Intelligence invents the move</td>
+      <td>Key poses: 4–14 poses over time, smoothed</td>
+      <td>Blender: the move is performed and saved</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>The problem: a dinosaur doesn't animate itself</h2>
+<p>The starting point is a 3D Tyrannosaurus rex model in Blender. A model like this is a statue: to make it move it needs a <strong>skeleton</strong> (a <em>rig</em>), virtual bones attached to the skin, and then someone to move those bones frame by frame.</p>
+<p>The skeleton was built biomechanically: 44 bones with pelvis, spine, a three-part neck, head, jaw, nine tail vertebrae, bird-like legs with a raised metatarsus, and the small two-fingered arms. Each bone knows how strongly to pull the skin around it, so the throat doesn't tear when the mouth opens.</p>
+
+<h2>First AI: neural networks that watch</h2>
+<p>The Mac app takes the webcam images and passes them to <strong>Apple Vision</strong>, which contains neural networks trained on millions of images of people. From a single flat image they reconstruct:</p>
+<ul>
+  <li><strong>the body's 3D skeleton</strong>: 17 joints in metres, including depth and rotation;</li>
+  <li><strong>face landmarks</strong>, used to measure how wide the mouth is open;</li>
+  <li><strong>21 joints for each hand</strong>, used to tell whether the fingers are open or closed.</li>
+</ul>
+<p>Recovering 3D from a 2D image is a problem traditional code cannot solve: it is exactly the kind of task where deep learning changed the rules. Without these networks the project would need sensors worn on the body.</p>
+<p>From the points, the code computes readable angles: how far you turn your head, how much you lean forward, how bent your knee is. An initial calibration records your standing pose as "zero", and a filter removes jitter without adding lag.</p>
+
+<h2>From a human body to a T-rex body</h2>
+<p>A person and a tyrannosaur don't share a body, so each movement is <strong>translated</strong>, not copied:</p>
+<table>
+  <thead><tr><th>You</th><th>The T-rex</th></tr></thead>
+  <tbody>
+    <tr><td>Turn your head</td><td>The motion is shared across three neck vertebrae and the head, as in a real animal</td></tr>
+    <tr><td>Open your mouth</td><td>The jaw goes from closed (−25°) to wide open (+30°)</td></tr>
+    <tr><td>Bend your knee</td><td>The shin bends and the foot compensates, because the T-rex walks on its toes</td></tr>
+    <tr><td>Shift your hips</td><td>The tail acts as a counterweight and follows with a delayed wave</td></tr>
+    <tr><td>Close your hand</td><td>The two claws of the small arm close</td></tr>
+  </tbody>
+</table>
+<p>On the app screen each part of your body is coloured and labelled with the name of the T-rex bone it drives, so the mapping is visible at a glance.</p>
+
+<h2>Second AI: a language model as director</h2>
+<p>In the <strong>AI Director</strong> section you type a sentence. An <strong>LLM</strong> (Apple Intelligence's model, running entirely on the Mac) reads it and returns a move: a name, an explanation and a sequence of key poses over time.</p>
+<table>
+  <tbody>
+    <tr><th>Request</th><td>"The T-rex roars furiously"</td></tr>
+    <tr><th>Model's answer</th><td><code>ruggito_feroce</code> (fierce roar), 2 seconds. First it lowers its head (anticipation), then raises it and opens its jaws wide, and finally returns to rest.</td></tr>
+  </tbody>
+</table>
+<p>Three ideas from the course make this part solid:</p>
+<ul>
+  <li><strong>Structured output.</strong> The model doesn't write free text: it fills a schema with precise fields and a range for each (mouth from 0 to 1, head from −60° to +60°). So it cannot produce impossible poses, and the result is always machine-readable.</li>
+  <li><strong>Prompt engineering.</strong> The instructions tell the model how a seven-tonne animal moves: anticipate strong gestures, alternate the legs when walking, move the small arms only a little.</li>
+  <li><strong>AI and code together.</strong> The LLM decides <em>what</em> to do; the code makes the motion believable, with easing in and out, and guarantees every move starts and ends at the rest pose.</li>
+</ul>
+<p>The move uses the <strong>same channels</strong> as the motion capture. To Blender there is no difference between a movement recorded with the body and one invented by the AI: both become keyframes and are saved as reusable files.</p>
+
+<h2>Why a local model</h2>
+<p>The language model runs on the computer, not on a server. No connection, account or paid key is needed, and the sentences never leave the Mac. In exchange it is a small model: each move takes about 13 seconds and its timing is sometimes off, which the code then corrects.</p>
+
+<h2>Limits and next steps</h2>
+<ul>
+  <li>Vision sees 17 body points: no feet and no tail, so those move by inference.</li>
+  <li>From a distance the hands are small and are sometimes lost.</li>
+  <li>The LLM's moves are simpler than those recorded with the body.</li>
+</ul>
+<p>The natural next step is to join the two AIs: record a <strong>library of real moves</strong> with the body (step, roar, glance) and let the LLM choose and combine them from a sentence, instead of inventing every pose from scratch.</p>
+
+<h2>At a glance</h2>
+<table>
+  <tbody>
+    <tr><th>Model</th><td>T-rex in Blender, 44 bones</td></tr>
+    <tr><th>App</th><td>Mac, SwiftUI, webcam</td></tr>
+    <tr><th>Vision</th><td>Apple Vision: 3D body, face, hands</td></tr>
+    <tr><th>Language</th><td>Apple Intelligence, on the Mac</td></tr>
+    <tr><th>Link</th><td>Local UDP, 25 values per frame</td></tr>
+    <tr><th>Speed</th><td>About 15 poses per second live, 13 s per AI move</td></tr>
+    <tr><th>Files</th><td>Each move saved as .json and a .py script for Blender</td></tr>
+  </tbody>
+</table>
+
+<p><em>The timings and values quoted come from tests run during development; the example move was generated by the model during a test.</em></p>
+</body>
+</html>

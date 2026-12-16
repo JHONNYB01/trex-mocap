@@ -1,0 +1,40 @@
+{
+ "corpo": {
+  "AP_stima (media OKS>0.50..0.95)": {
+   "prima": 0.6413,
+   "dopo": 0.7407
+  },
+  "OKS>0.50": {
+   "prima": 0.9218,
+   "dopo": 0.9533
+  },
+  "PCK@0.1_totale": {
+   "prima": 0.7995,
+   "dopo": 0.8622
+  },
+  "PCK@0.1_piedi": {
+   "prima": 0.6525,
+   "dopo": 0.8109
+  }
+ },
+ "mani": {
+  "PCK@0.2_totale (punto entro il 20% della grandezza della mano)": {
+   "prima": 0.8011,
+   "dopo": 0.8904
+  },
+  "errore_medio_rispetto_alla_mano": {
+   "prima": 0.1397,
+   "dopo": 0.0853
+  }
+ },
+ "viso": {
+  "PCK@0.1_totale (punto entro il 10% della grandezza del viso)": {
+   "prima": 0.9138,
+   "dopo": 0.9946
+  },
+  "errore_medio_rispetto_al_viso": {
+   "prima": 0.0489,
+   "dopo": 0.0145
+  }
+ }
+}

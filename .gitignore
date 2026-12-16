@@ -1,0 +1,18 @@
+# dati scaricati (14 GB): si riscaricano con ML/codice/scarica_tutto.py
+ML/dati/
+# ambiente Python locale
+ML/.venv/
+.venv/
+# compilazioni Xcode
+build/
+DerivedData/
+xcuserdata/
+# pesi vecchi (prima versione e rete a 17 punti)
+ML/modelli/v1/
+ML/modelli/corpo_17punti.pt
+# file temporanei
+__pycache__/
+*.pyc
+.DS_Store
+*.blend1
+*.part

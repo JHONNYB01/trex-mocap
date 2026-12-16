@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T-rex mocap: technical report</title>
+<meta name="claude:search" content="First-person English article on a webcam motion-capture system that animates a T-rex in Blender. Explains how three neural networks trained on COCO-WholeBody find the body, hands and face, how 2D points are lifted to 3D, and how human movements become dinosaur movements. Newspaper-style layout with a render, charts and results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f3e9e4);--mut:light-dark(#5c4f4a,#bfaea6);--teal:light-dark(#0d7680,#3fb7c1);--cla:light-dark(#990f3d,#e0567f);--card:light-dark(#fff3ef,#261d19);--line:light-dark(#e9c5bb,#3a2d27)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px}
+main{max-width:1240px;margin:0 auto;padding:0 20px 80px}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0 0 16px;letter-spacing:-.01em}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,32px);line-height:1.1;margin:56px 0 12px}
+h3{font-size:18px;margin:26px 0 6px}
+p,li{max-width:70ch}
+a{color:var(--teal)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:32px;align-items:center;padding:40px 0 24px}
+.hero img{width:100%;height:auto;display:block;border-radius:4px}
+.cap{font-size:13px;color:var(--mut);margin-top:6px}
+.lede{font-size:19px;color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:var(--line);margin:24px 0 0;border-top:3px solid var(--ink)}
+.kpi{background:var(--bg);padding:14px 14px 16px}
+.kpi b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:800;line-height:1.05;color:var(--teal)}
+.kpi span{font-size:14px;color:var(--mut)}
+.kpi i{font-style:normal;color:var(--cla);font-weight:600}
+nav.scroll{display:flex;gap:18px;white-space:nowrap;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+nav.scroll a{flex:none;text-decoration:none;font-weight:600}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+.pipe{display:grid;gap:8px;margin:18px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.step{flex:1 1 150px;background:var(--card);border-top:3px solid var(--teal);padding:10px 12px;font-size:14px;line-height:1.4}
+.step b{display:block;font-size:15px}
+.step.v{border-top-color:var(--cla)}
+.lab{font-size:13px;font-weight:600;color:var(--mut);margin-top:8px}
+.bars{display:grid;gap:14px;margin:18px 0}
+.bar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:12px;align-items:center;font-size:14px}
+.track{position:relative;height:30px;background:var(--card)}
+.track .a{position:absolute;inset:0 auto 0 0;background:var(--line)}
+.track .b{position:absolute;left:0;top:9px;height:12px;background:var(--teal)}
+.track em{position:absolute;right:8px;top:5px;font-style:normal;font-weight:800;font-size:14px}
+.legend{font-size:13px;color:var(--mut)}
+.legend s{display:inline-block;width:14px;height:10px;text-decoration:none;vertical-align:middle;margin:0 4px 0 10px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:14px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800;border-bottom:2px solid var(--ink)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--teal);font-weight:800}
+pre{background:var(--card);padding:14px;font-size:13.5px;line-height:1.5;border-left:3px solid var(--teal)}
+.note{background:var(--card);border-left:3px solid var(--cla);padding:12px 14px;margin:18px 0;max-width:80ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+footer{margin-top:60px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:820px){.hero,.two{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+
+<section class="hero">
+  <div>
+    <h1>How I taught a T-rex to move like me</h1>
+    <p class="lede">All it takes is a webcam: you stand in front of the Mac, you move, and in Blender a tyrannosaurus makes the same moves. Behind it are three neural networks I trained myself and a bit of geometry to get from 2D to 3D.</p>
+  </div>
+  <figure style="margin:0">
+    <img src="trex.jpg" alt="Render of the rigged T-rex roaring with its mouth open and its head lowered">
+    <figcaption class="cap">My T-rex in Blender: a 3D model I gave a skeleton to, ready to be moved.</figcaption>
+  </figure>
+</section>
+
+<div class="kpis">
+  <div class="kpi"><b>150</b><span>body points found in every frame</span></div>
+  <div class="kpi"><b>~35 ms</b><span>to analyse one frame, so it runs in real time</span></div>
+  <div class="kpi"><b>89%</b><span>of finger joints found accurately, up from <i>80%</i></span></div>
+  <div class="kpi"><b>99.5%</b><span>of face points found accurately, up from <i>91%</i></span></div>
+</div>
+<p class="cap">Measured on photos the networks had never seen. "Up from" refers to the first version of the models.</p>
+
+<nav class="scroll">
+  <a href="#idea">The idea</a><a href="#journey">The journey of a frame</a><a href="#learning">How they learned</a><a href="#results">The results</a><a href="#details">The details that matter</a><a href="#3d">From flat to 3D</a><a href="#dinosaur">From human to dinosaur</a><a href="#limits">What's missing</a><a href="#appendix">Technical appendix</a><a href="#sources">Sources</a>
+</nav>
+
+<h2 id="idea">The idea: a 3D model is a statue until someone moves it</h2>
+<p>A freshly downloaded 3D model is like a statue: beautiful, but frozen. To animate it you have to give it a skeleton and then move every bone, frame by frame. By hand that takes days; with a professional motion-capture suit it costs thousands of euros. I wanted a third way: use the webcam you already have, and let artificial intelligence work out how you are moving.</p>
+<p>The problem breaks down into three questions. Where are the parts of your body in the image? How are they arranged in space, in 3D? And how do you translate a human's movement into the body of a dinosaur, with tiny arms, a huge tail and legs that bend "the wrong way"? The rest of this article tells how I answered each one.</p>
+
+<h2 id="journey">The journey of a frame, from the webcam to Blender</h2>
+<p>Every thirtieth of a second the camera takes a picture, and that picture goes on a short journey.</p>
+<p>First, the app looks for <b>where you are</b> in the frame and crops a rectangle around you. That crop goes to the first network, <b>CorpoNostro</b>, which finds 23 points: head, shoulders, elbows, wrists, hips, knees, ankles and, for each foot, big toe, little toe and heel. Knowing where the elbows and wrists are, the app then crops both hands and passes them to <b>ManoNostra</b>, which finds 21 points per hand, that is, every joint of all five fingers. In the same way it crops the face and passes it to <b>VisoNostro</b>, which finds 68 points across the eyes, eyebrows, nose, lips and jawline. That makes 150 points, found in about 35 milliseconds.</p>
+<p>These points are flat, though, drawn on the image. A bit of geometry turns them into a 3D skeleton, and from the skeleton the app derives 27 angles: how much you turn your head, how far you bend your torso, how high you raise an arm, how wide you open your mouth, and so on. A filter removes the jitter, and the angles are sent to Blender over the Mac's local network. There, an add-on I wrote receives them and moves the T-rex's bones.</p>
+
+<h2 id="learning">How my networks learned</h2>
+<p>A neural network learns from examples, and to recognise a body you need a huge number of photos of people where someone has marked by hand where every joint is. I used <a href="https://github.com/jin-s13/COCO-WholeBody">COCO-WholeBody</a>, a public dataset built on the COCO photos: for each person it gives 133 points across the body, feet, hands and face. I downloaded only the photos that contain people, 54,572 in total, and set aside one in ten as a final exam: the networks never see those photos during training, so the scores they get are honest.</p>
+<p>In the end there were about 59,000 people for the body, 30,000 hands and 15,500 faces. The three networks share the same structure, taken from a widely cited work called SimpleBaseline. The first part is a ResNet-18, a network that already knows how to recognise shapes and objects because it was previously trained on the ImageNet photos: this is called <i>transfer learning</i>, starting from a network that already has a trained "eye" instead of from scratch. The second part is the one I added: three layers that upscale the image and produce, for every body point, a <b>heatmap</b>, a blurry image that is brightest where the network thinks that point is.</p>
+<p>During training the network looks at a photo, draws its heatmaps and compares them with the correct ones; the difference between the two is its error, and at every step the network corrects itself a little to make fewer mistakes. To stop it from memorising the photos, I show them slightly differently each time: zoomed in or out, rotated, shifted, brighter or darker, sometimes mirrored. One extra trick is the <b>half body</b>: three times out of ten I show only the part above or below the waist, so it learns to recognise an arm or a leg even when the rest is hidden. For the hands I did something similar: half of the examples are cropped exactly the way the app will crop them live, starting from the elbow and wrist, so the network trains under the same conditions it will have to work in.</p>
+<p>All the training was done on a MacBook with the Apple M4 chip, in about seven hours: three and a half for the body, almost three for the hands and one for the face. At the end I converted the networks to Apple's Core ML format so they run inside the app, and checked that the conversion did not change the results: the largest difference is one and a half thousandths.</p>
+
+<h2 id="results">The results: every part improved, the feet most of all</h2>
+<p>I trained the networks twice. The first version used 19,000 photos; the second used all 54,572, with the half body and the hand crops done the way the app does them. I compared them on the same final exam, and the charts below show the jump.</p>
+<div class="bars" id="bars"></div>
+<p class="legend"><s style="background:var(--line)"></s>first version<s style="background:var(--teal)"></s>second version</p>
+<p>To read them you need to know how accuracy is measured. For the body the measure is <b>OKS</b>, a score from 0 to 1 that says how closely the skeleton found matches the real one, taking into account the size of the person and the fact that some points, like the eyes, need to be more precise than others, like the hips. <b>AP</b> is the average success rate over stricter and stricter OKS thresholds: it went from 0.64 to 0.74. For hands and face I use <b>PCK</b>, the percentage of points that land close enough to the real one: within 20% of the hand's size, or within 10% of the face's size.</p>
+<p>The biggest improvement is in the feet, which went from 65% to 81%, because with three times as many photos there were finally enough examples of annotated shoes. The head is still the easiest part (eyes, nose and ears are right 97–98% of the time), while the hardest are the knees and ankles (77–78%) and, on the hands, the tip of the thumb (77%), which is often hidden behind the other fingers.</p>
+<div class="note"><b>An honest caveat.</b> My AP is an estimate computed by giving the network the correct box around each person: it measures how good it is at finding the points, not at finding the people. That is why it is not directly comparable with the official AP on the COCO leaderboards.</div>
+
+<h2 id="details">The details that make the difference</h2>
+<p>Once the networks were trained, I found that a lot of accuracy is won, or lost, in how you use them.</p>
+<p>The first example is reading the heatmaps. The simplest way is to take the brightest pixel, but the heatmap is four times smaller than the image, so that way you are always off by a few pixels. I used a method called <b>DARK</b>, which looks at the shape of the "hill" of light around the peak and works out its centre with sub-pixel precision. While doing this I also caught a small mistake of my own, a constant offset of one and a half pixels, and removed it. On top of that I have the network look at the image twice, once normally and once mirrored, and average the two. With these tweaks alone, without retraining anything, the first version had already gone from 0.59 to 0.64.</p>
+<p>The second example is the hands. When I simulated the app on 2,753 test hands, I saw that with the perfect box the first version found 80% of the points, but with the app's real crop, worked out from the elbow and wrist, it dropped to 58%. The network was fine: it was the crop that cut off the fingers. By widening the crop and training the second version on exactly that kind of crop, the hands in the app climbed to 80%.</p>
+<p>The third example is finding the person. At first the app only looked at the centre of the image, and with the Mac's webcam that was fine, because you usually stand right in front of it. With the iPhone, though, standing slightly to one side was enough to disappear. Now, when it hasn't found you yet, the app tries sixteen different crops across the whole image and keeps the one where the network is most confident; then it follows you frame by frame, and every so often it rechecks the whole frame to make sure it hasn't cut off your legs.</p>
+
+<h2 id="3d">From flat to 3D: the depth hidden in the bones</h2>
+<p>The networks see a flat image: they know whether you are left, right, up or down, but not how near or far you are from the camera. To recover depth I use a simple idea proposed by Taylor in 2000. A bone always has the same length; if it looks shorter than usual in the image, it means it is pointing towards the camera or away from it, and Pythagoras' theorem tells you by how much. Which way it points is decided by anatomy: knees bend forwards, elbows usually do too, and the nose tells you which way you are turning.</p>
+<p>This method has a weak spot, which I discovered when using the iPhone. The phone has automatic framing that zooms on its own: when it zooms out, every bone in the image gets shorter, and the app thought I was bending my legs. The result was "spaghetti legs". I fixed it by measuring each bone not in pixels but relative to the size of the person at that moment, so zoom no longer matters. In a simulated video of a person standing still while the camera zooms, the knee angle used to swing by almost 30 degrees; now it swings by 2–12 degrees. The app also now turns off automatic framing and asks the camera for its widest format, the one that uses the whole sensor.</p>
+<p>Finally, from the 3D skeleton the app computes 27 angles, one for each movement I care about. At the start of every session you stand in a neutral pose and press Calibrate: from then on every angle is measured relative to how you stand at rest. A filter called One Euro removes the jitter without adding lag.</p>
+
+<h2 id="dinosaur">From human to dinosaur</h2>
+<p>A T-rex is not a human in disguise, so translating the movements is an interpretation, and here the creative side matters as much as the technical one. When you turn your head, the movement is split between the dinosaur's neck and head. When you bend, its spine bends. When you shift your hips, the tail swings the opposite way as a counterweight, like in a real animal. Your arms move its little arms, but with less range, and your fingers open and close its two claws: the index finger moves the first, the other fingers the second. Your thighs and calves become the T-rex's thigh and shin, whose leg is built differently from a human one, and the way you hold your foot, measured from the heel and toe of your shoe, moves its metatarsus.</p>
+<p>The mouth had a surprise in store for me: the T-rex model had been sculpted with its mouth already open, mid-roar, so to "close" it the jaw has to rotate 25 degrees backwards. Now, when you close your mouth, it closes its own, and when you open wide, it roars. Every movement can be recorded and saved as a script for Blender. For walking I also wrote a separate script that measures the T-rex's skeleton and plants its feet on the ground without sliding, with the toes curling as the leg lifts, like a chicken's.</p>
+
+<h2 id="limits">What's missing, and what comes next</h2>
+<p>The biggest limit is that with a single camera, depth is still partly a guess: the shortening of a bone says how far a limb goes forwards or backwards, but not always which way, and when an arm points backwards the anatomical rules get it wrong. That is why the app can already merge a second camera placed to the side, which in simulation cut the error on the body's shape by 56%; for now, though, this feature uses Apple Vision rather than my own networks.</p>
+<p>I should also say that I have not compared my networks with Apple Vision on the same exam, and that the latest fixes for the iPhone were tested on simulated videos and not yet on long live recordings. The next steps follow naturally: a bigger backbone network, close-up photos of hands, models that look at movement over time instead of one frame at a time, and a small model for the tongue, trained on my own recordings.</p>
+<div class="note"><b>What is mine and what isn't.</b> I chose and prepared the data, trained and evaluated the three networks, and wrote the decoding, the person tracking, the 2D-to-3D lifting and the mapping onto the T-rex skeleton. Not mine: the photos and annotations (COCO and COCO-WholeBody, licensed CC BY 4.0), the ImageNet starting weights and Apple Vision.</div>
+
+
+<h2 id="appendix">Technical appendix</h2>
+<p>This appendix collects every value used in the project, taken directly from the training code, the training logs and the app's source. Symbols: <i>N</i> batch size, <i>J</i> number of keypoints, <i>H</i>, <i>W</i> heatmap height and width.</p>
+
+<h3>A.1 Hardware and software</h3>
+<table class="stack">
+<thead><tr><th>Component</th><th>Version / value</th></tr></thead>
+<tbody>
+<tr><td>Machine</td><td>MacBook, Apple M4, 24 GB unified memory</td></tr>
+<tr><td>Training backend</td><td>PyTorch 2.15.0 on MPS (Metal Performance Shaders)</td></tr>
+<tr><td>Libraries</td><td>Python 3.12.16, torchvision 0.29.2, NumPy 2.5.5, Pillow 13.0.0</td></tr>
+<tr><td>Export</td><td>coremltools 9.0 (it warns that PyTorch 2.15 is untested; the conversion was checked numerically, see A.8)</td></tr>
+<tr><td>App</td><td>Swift, AVFoundation (camera), Core ML (inference), Vision, Network (UDP)</td></tr>
+<tr><td>3D</td><td>Blender, Python add-on receiving UDP packets</td></tr>
+</tbody>
+</table>
+
+<h3>A.2 Dataset and split</h3>
+<p>Source: COCO-WholeBody v1.0 annotations on COCO train2017 images (54,572 images containing people were downloaded). The split is deterministic: an image goes to the test set if <code>image_id % 10 == 0</code>, so no test image is ever seen in training. Inclusion filters:</p>
+<ul>
+<li><b>Body:</b> not <code>iscrowd</code>, at least 10 labelled body keypoints, box at least 64 × 64 px. Feet keypoints are used only when <code>foot_valid</code> is true.</li>
+<li><b>Hands:</b> <code>lefthand_valid</code>/<code>righthand_valid</code>, hand box at least 40 px, at least 15 of 21 keypoints visible. Elbow and wrist of the same person are stored to simulate the app's crop.</li>
+<li><b>Face:</b> <code>face_valid</code>, face box at least 48 px, at least 50 of 68 keypoints visible.</li>
+</ul>
+<table class="stack">
+<thead><tr><th>Network</th><th>Keypoints</th><th>Train</th><th>Test</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>CorpoNostro</td><td class="n">23</td><td class="n">59,242 people (35,387 images)</td><td class="n">6,589 people (3,921 images)</td><td>10,541 training people have feet annotated</td></tr>
+<tr><td>ManoNostra</td><td class="n">21</td><td class="n">29,885 hands</td><td class="n">3,387 hands</td><td>left hands are mirrored into right hands</td></tr>
+<tr><td>VisoNostro</td><td class="n">68</td><td class="n">15,538 faces</td><td class="n">1,705 faces</td><td>iBUG-68 layout</td></tr>
+</tbody>
+</table>
+<p>The 23 body keypoints are the 17 COCO keypoints (nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles) plus big toe, small toe and heel for each foot. The 21 hand keypoints are the wrist plus 4 joints per finger.</p>
+
+<h3>A.3 Input pipeline</h3>
+<table class="stack">
+<thead><tr><th></th><th>Body</th><th>Hand</th><th>Face</th></tr></thead>
+<tbody>
+<tr><td>Input (W × H)</td><td class="n">192 × 256</td><td class="n">192 × 192</td><td class="n">160 × 160</td></tr>
+<tr><td>Crop from box</td><td>aspect forced to 3:4, enlarged × 1.25</td><td>square, side = max(w, h) × 1.3</td><td>square, side = max(w, h) × 1.25</td></tr>
+<tr><td>Heatmap (W × H)</td><td class="n">48 × 64</td><td class="n">48 × 48</td><td class="n">40 × 40</td></tr>
+<tr><td>Output stride</td><td class="n">4</td><td class="n">4</td><td class="n">4</td></tr>
+<tr><td>Target Gaussian σ</td><td class="n">2.0 heatmap px</td><td class="n">1.5</td><td class="n">1.5</td></tr>
+<tr><td>Normalisation</td><td colspan="3">ImageNet: mean (0.485, 0.456, 0.406), std (0.229, 0.224, 0.225)</td></tr>
+</tbody>
+</table>
+<p>The crop is an affine warp (bilinear) built from scale, rotation and translation; the same 2 × 3 matrix moves the ground-truth keypoints into the crop. Target heatmap for keypoint <i>j</i> at crop position <i>p<sub>j</sub></i>:</p>
+<pre>H_j(x, y) = exp( -((x - p_jx/4)² + (y - p_jy/4)²) / (2σ²) )</pre>
+<p>A keypoint is masked out (visibility <i>v<sub>j</sub></i> = 0) if it is unlabelled or falls outside the heatmap after augmentation.</p>
+
+<h3>A.4 Data augmentation</h3>
+<table class="stack">
+<thead><tr><th>Augmentation</th><th>Body</th><th>Hand</th><th>Face</th></tr></thead>
+<tbody>
+<tr><td>Scale</td><td>× U(0.75, 1.25)</td><td>× U(0.85, 1.25)</td><td>× U(0.85, 1.25)</td></tr>
+<tr><td>Shift</td><td>± 8% of box</td><td>± 10% of side</td><td>± 10% of side</td></tr>
+<tr><td>Rotation</td><td>U(−35°, 35°) with p = 0.5</td><td>U(−70°, 70°)</td><td>U(−30°, 30°)</td></tr>
+<tr><td>Horizontal flip</td><td>p = 0.5, left/right keypoints swapped</td><td>only to turn left hands into right</td><td>none</td></tr>
+<tr><td>Brightness, contrast</td><td colspan="3">each × U(0.7, 1.3)</td></tr>
+<tr><td>Special</td><td><b>Half body</b>, p = 0.3: crop around the visible upper keypoints (p = 0.6) or lower ones, box enlarged × 1.5</td><td><b>App-style crop</b>, p = 0.5: centre = wrist + U(0.15, 0.55) × forearm, side = forearm × U(0.9, 1.7), clamped to [1.1, 4] × hand size, rotation U(−30°, 30°)</td><td>none</td></tr>
+</tbody>
+</table>
+
+<h3>A.5 Architecture</h3>
+<p>All three networks follow SimpleBaseline: a ResNet-18 backbone initialised with ImageNet weights (<code>IMAGENET1K_V1</code>) without its pooling and classifier, followed by three transposed convolutions and a 1 × 1 output convolution. Layer by layer, for the body network:</p>
+<table class="stack">
+<thead><tr><th>Block</th><th>Operation</th><th>Output (C × H × W)</th></tr></thead>
+<tbody>
+<tr><td>Input</td><td>RGB crop</td><td class="n">3 × 256 × 192</td></tr>
+<tr><td>Stem</td><td>conv 7 × 7 /2, BN, ReLU, max-pool 3 × 3 /2</td><td class="n">64 × 64 × 48</td></tr>
+<tr><td>layer1</td><td>2 BasicBlocks</td><td class="n">64 × 64 × 48</td></tr>
+<tr><td>layer2</td><td>2 BasicBlocks, /2</td><td class="n">128 × 32 × 24</td></tr>
+<tr><td>layer3</td><td>2 BasicBlocks, /2</td><td class="n">256 × 16 × 12</td></tr>
+<tr><td>layer4</td><td>2 BasicBlocks, /2</td><td class="n">512 × 8 × 6</td></tr>
+<tr><td>Deconv × 3</td><td>ConvTranspose2d(k 4, s 2, p 1, 256 ch, no bias), BN, ReLU</td><td class="n">256 × 64 × 48</td></tr>
+<tr><td>Head</td><td>Conv2d 1 × 1, 256 → J</td><td class="n">23 × 64 × 48</td></tr>
+</tbody>
+</table>
+<table class="stack">
+<thead><tr><th>Network</th><th>Total parameters</th><th>Backbone</th><th>Deconv + head</th><th>Core ML package</th></tr></thead>
+<tbody>
+<tr><td>CorpoNostro</td><td class="n">15,378,263</td><td class="n">11,176,512</td><td class="n">4,201,751</td><td class="n">29 MB</td></tr>
+<tr><td>ManoNostra</td><td class="n">15,377,749</td><td class="n">11,176,512</td><td class="n">4,201,237</td><td class="n">29 MB</td></tr>
+<tr><td>VisoNostro</td><td class="n">15,389,828</td><td class="n">11,176,512</td><td class="n">4,213,316</td><td class="n">29 MB</td></tr>
+</tbody>
+</table>
+<p>The package size (about 2 bytes per parameter) matches the FP16 weights that Core ML <code>mlprogram</code> uses by default.</p>
+
+<h3>A.6 Loss, optimiser and schedule</h3>
+<p>Loss: mean squared error between predicted and target heatmaps, averaged per keypoint and masked by visibility, scaled by 1000 to keep it in a readable range:</p>
+<pre>L = 1000 · (1 / NJ) · Σ_n Σ_j  v_nj · (1 / HW) · Σ_x,y ( Ĥ_nj(x, y) − H_nj(x, y) )²</pre>
+<p>Optimiser: AdamW, learning rate 1·10⁻³, weight decay 1·10⁻⁴, default betas (0.9, 0.999). Learning-rate schedule: linear warm-up over the first 300 steps, then cosine decay to the end of the time budget, with a floor of 1·10⁻⁵:</p>
+<pre>lr(t) = max( 1e-5,  1e-3 · min(1, t/300) · ½ · (1 + cos(π · min(1, t/T))) )</pre>
+<p>Training is bounded by time rather than by epochs: after 30 steps the script measures the time per step and sets <i>T</i>, the total number of steps that fit in the budget. Weights are saved at the end of every epoch.</p>
+<table class="stack">
+<thead><tr><th></th><th>Body</th><th>Hand</th><th>Face</th></tr></thead>
+<tbody>
+<tr><td>Batch size</td><td class="n">48</td><td class="n">64</td><td class="n">64</td></tr>
+<tr><td>Steps per epoch</td><td class="n">1,234</td><td class="n">466</td><td class="n">242</td></tr>
+<tr><td>Average time per step</td><td class="n">≈ 0.69 s (0.94 s on the first 30 steps)</td><td class="n">≈ 0.69 s</td><td class="n">≈ 0.51 s</td></tr>
+<tr><td>Time budget</td><td class="n">205 min</td><td class="n">160 min</td><td class="n">60 min</td></tr>
+<tr><td>Epochs completed</td><td class="n">14</td><td class="n">30</td><td class="n">29</td></tr>
+<tr><td>Loss, first → last epoch</td><td class="n">1.223 → 0.790</td><td class="n">2.446 → 1.346</td><td class="n">1.854 → 0.288</td></tr>
+<tr><td>Data loading</td><td colspan="3">PyTorch DataLoader, 6 worker processes, shuffled, last incomplete batch dropped</td></tr>
+</tbody>
+</table>
+<p>The loss curves flatten in the last few epochs (for example the body goes 0.799 → 0.794 → 0.792 → 0.790 → 0.790), which is the expected behaviour when the cosine schedule reaches its minimum learning rate.</p>
+
+<h3>A.7 Decoding and evaluation</h3>
+<p><b>DARK decoding.</b> Each heatmap is smoothed with a Gaussian of the training σ (3σ radius, replicate padding), log-transformed, and a second-order Taylor expansion around the maximum gives the sub-pixel offset:</p>
+<pre>offset = −(∇²L)⁻¹ · ∇L,   L = log(Gaussian * H),   offset clamped to ±1 heatmap px</pre>
+<p>The result is multiplied by 4 to go back to crop pixels, then by the inverse affine matrix to go back to the original image. For the body, the image is also passed mirrored and the two predictions are averaged after swapping left and right (flip test-time augmentation).</p>
+<p><b>Metrics.</b></p>
+<pre>OKS = mean over visible j of  exp( −d_j² / (2 · s² · (2σ_j)²) ),   s² = person area
+AP  = mean over t ∈ {0.50, 0.55, …, 0.95} of  P(OKS > t)
+PCK@α = share of visible keypoints with  d_j < α · scale</pre>
+<p>OKS uses the 17 COCO body keypoints with the official per-keypoint constants σ<sub>j</sub> (0.026 for the nose up to 0.107 for the hips). PCK scale: for the body √(area / 0.53) with α = 0.1; for the hand the hand box size with α = 0.2; for the face the face box size with α = 0.1. All metrics are computed with the ground-truth person box, so they measure keypoint localisation only.</p>
+<table class="stack">
+<thead><tr><th>Metric (test set)</th><th>Version 1</th><th>Version 2</th></tr></thead>
+<tbody>
+<tr><td>Body, AP (estimate)</td><td class="n">0.641</td><td class="n up">0.741</td></tr>
+<tr><td>Body, mean OKS</td><td class="n">—</td><td class="n">0.837</td></tr>
+<tr><td>Body, OKS &gt; 0.50 / &gt; 0.75</td><td class="n">92.2% / —</td><td class="n up">95.3% / 82.0%</td></tr>
+<tr><td>Body, PCK@0.1, all 23 points</td><td class="n">79.9%</td><td class="n up">86.2%</td></tr>
+<tr><td>Feet, PCK@0.1 (6 points)</td><td class="n">65.2%</td><td class="n up">81.1%</td></tr>
+<tr><td>Hand, PCK@0.2</td><td class="n">80.1%</td><td class="n up">89.0%</td></tr>
+<tr><td>Hand, mean error / hand size</td><td class="n">0.140</td><td class="n up">0.085</td></tr>
+<tr><td>Hand, PCK@0.2 with the app's crop</td><td class="n">58.4%</td><td class="n up">80.5%</td></tr>
+<tr><td>Face, PCK@0.1</td><td class="n">91.4%</td><td class="n up">99.5%</td></tr>
+<tr><td>Face, mean error / face size</td><td class="n">0.049</td><td class="n up">0.015</td></tr>
+</tbody>
+</table>
+<p>Body PCK@0.1 per keypoint (version 2): nose 97.5%, eyes 97.7–97.9%, ears 96.9–97.0%, shoulders 92.1–92.2%, elbows 85.0–85.6%, wrists 80.3–81.6%, hips 80.8–80.9%, knees 76.7–78.0%, ankles 76.7–77.0%, big toes 78.2–80.6%, small toes 80.4–83.7%, heels 81.7–82.0%. Hand PCK@0.2 per finger (version 2): base joints 90–95%, middle joints 87–93%, fingertips 85–86%, thumb tip 77.4%, wrist 86.2%.</p>
+
+<h3>A.8 Export to Core ML</h3>
+<p>Each network is wrapped in a module that receives raw pixels 0–255 and applies the ImageNet normalisation inside the graph, so the app can pass a camera crop directly. The wrapper is traced with <code>torch.jit.trace</code> and converted with <code>ct.convert(..., convert_to="mlprogram", minimum_deployment_target=macOS14)</code>, with an <code>ImageType</code> RGB input named <code>immagine</code> and a tensor output named <code>mappe</code>. Check on a random input, maximum absolute difference between Core ML and PyTorch heatmaps: body 0.0005, hand 0.0015, face 0.0006. In the app the models run with <code>computeUnits = .all</code> (CPU, GPU and Neural Engine).</p>
+
+<h3>A.9 Real-time inference in the app</h3>
+<table class="stack">
+<thead><tr><th>Stage</th><th>Values</th></tr></thead>
+<tbody>
+<tr><td>Camera</td><td>Center Stage off; widest format with width ≤ 1920, height ≥ 720, ≥ 25 fps, highest height/width ratio (iPhone: 1920 × 1440, 4:3)</td></tr>
+<tr><td>Person search</td><td>16 candidate crops, all 3:4: the whole frame, 5 full-height windows, 10 windows at 0.6 scale (5 x positions × 2 heights). Score = mean of the 13 highest keypoint confidences; accepted if &gt; 0.30</td></tr>
+<tr><td>Tracking</td><td>previous box kept if score &gt; 0.35; full search every 20 frames, switch if the new score is higher by 0.08; next box = keypoint box enlarged 20% horizontally and 15% vertically, shrink limited to 5% per frame, smoothed with EMA α = 0.5</td></tr>
+<tr><td>Keypoint acceptance</td><td>confidence &gt; 0.2, &gt; 0.3 for knees, ankles and feet</td></tr>
+<tr><td>Hands</td><td>crop from elbow and wrist, second pass centred on the hand found, joints accepted above 0.08. Curl of each finger except the thumb = clamp((1.85 − r) / 0.8, 0, 1), where r = |fingertip − wrist| / |finger base − wrist|</td></tr>
+<tr><td>Point filter</td><td>One Euro, min cutoff 1.5 Hz, β = 8, reset after 0.5 s without the point</td></tr>
+<tr><td>Angle filter</td><td>One Euro, min cutoff 1.2 Hz, β = 0.02 (0–1 channels: 2.0 Hz, β = 2.0)</td></tr>
+<tr><td>Speed</td><td>150 keypoints in 31–43 ms per frame on the M4 (body with flip, 2 hands, face)</td></tr>
+</tbody>
+</table>
+
+<h3>A.10 Lifting to 3D</h3>
+<p>The networks give 2D points. Depth comes from foreshortening (Taylor 2000), made independent of camera zoom with a per-frame person scale <i>s</i>:</p>
+<pre>s_t   = max( |torso| / 0.30,  max over bones b of |b| / r_b )
+s     = median(s_t, s_t−1, s_t−2)
+L_b   = s · P90{ l_b / s  over the last 8 s }          (true bone length)
+z_end = z_start ± √( max(0, L_b² − l_b²) )             (sign from anatomy)</pre>
+<table class="stack">
+<thead><tr><th>Bone</th><th>Ratio r<sub>b</sub> to body height</th></tr></thead>
+<tbody>
+<tr><td>Torso (shoulders centre → hips centre)</td><td class="n">0.30</td></tr>
+<tr><td>Shoulder width</td><td class="n">0.21</td></tr>
+<tr><td>Hip width</td><td class="n">0.13</td></tr>
+<tr><td>Upper arm</td><td class="n">0.17</td></tr>
+<tr><td>Forearm</td><td class="n">0.15</td></tr>
+<tr><td>Thigh</td><td class="n">0.24</td></tr>
+<tr><td>Shin</td><td class="n">0.24</td></tr>
+</tbody>
+</table>
+<p>Test on a synthetic video of a still person with the camera zooming: standard deviation of the knee angle 21–32° without the scale normalisation, 1.6–11.7° with a 3-frame median (a 9-frame window gave 4–15°).</p>
+
+<h3>A.11 Angles sent to Blender</h3>
+<p>From the 3D skeleton the app builds a pelvis frame (from the hip line and world up) and a torso frame (from the shoulder line and the spine), and computes 27 channels:</p>
+<p><code>jaw, headYaw, headPitch, headRoll, torsoPitch, torsoSide, torsoTwist, bodyYaw, sway, hipFlexL/R, hipAbdL/R, kneeL/R, shFlexL/R, shAbdL/R, elbowL/R, dita1L/R, dita2L/R, piedeL/R</code></p>
+<p>Angles are in degrees and relative to the neutral pose recorded with Calibrate; <code>jaw</code> and the finger channels are in the range 0–1. The values are sent as JSON over UDP to <code>127.0.0.1:9100</code>, where the Blender add-on maps them onto the T-rex bones (for example, closed mouth = jaw at −25°).</p>
+
+<h2 id="sources">Sources</h2>
+<ul>
+  <li>Lin et al., <i>Microsoft COCO: Common Objects in Context</i>, ECCV 2014.</li>
+  <li>Jin et al., <i>Whole-Body Human Pose Estimation in the Wild</i> (COCO-WholeBody), ECCV 2020.</li>
+  <li>He et al., <i>Deep Residual Learning for Image Recognition</i>, CVPR 2016.</li>
+  <li>Xiao, Wu, Wei, <i>Simple Baselines for Human Pose Estimation and Tracking</i>, ECCV 2018.</li>
+  <li>Zhang et al., <i>Distribution-Aware Coordinate Representation for Human Pose Estimation</i> (DARK), CVPR 2020.</li>
+  <li>Taylor, <i>Reconstruction of Articulated Objects from Point Correspondences in a Single Uncalibrated Image</i>, CVIU 2000.</li>
+  <li>Horn, <i>Closed-form solution of absolute orientation using unit quaternions</i>, JOSA A 1987.</li>
+  <li>Casiez, Roussel, Vogel, <i>1€ Filter</i>, CHI 2012.</li>
+</ul>
+
+<footer>T-rex mocap. Built with PyTorch, coremltools, Core ML, AVFoundation, Apple Vision and Blender.</footer>
+</main>
+<script>
+{
+  const d=[
+    ["Body (AP)",64.1,74.1],["Body, accurate points",79.9,86.2],["Feet",65.2,81.1],
+    ["Fingers",80.1,89.0],["Face",91.4,99.5]];
+  const f=v=>v.toFixed(1);
+  document.getElementById('bars').innerHTML=d.map(([n,a,b])=>
+    `<div class="bar"><span>${n}</span><div class="track"><div class="a" style="width:${a}%"></div><div class="b" style="width:${b}%"></div><em>${n==="Body (AP)"?(b/100).toFixed(2):f(b)+"%"}</em></div></div>`).join('');
+}
+</script>
+</body>
+</html>

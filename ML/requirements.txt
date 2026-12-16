@@ -1,0 +1,9 @@
+# Versioni usate per addestrare i modelli (Mac M4, Python 3.12)
+# Su PC con scheda NVIDIA installa prima PyTorch con CUDA da https://pytorch.org/get-started/locally/
+torch>=2.5
+torchvision>=0.20
+numpy
+pillow
+tqdm
+# solo per esportare i modelli per l'app Mac (esporta.py)
+coremltools

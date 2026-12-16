@@ -1,0 +1,25 @@
+name: TRexMocap
+options:
+  bundleIdPrefix: local.trexmocap
+  deploymentTarget:
+    macOS: "26.0"
+targets:
+  TRexMocap:
+    type: application
+    platform: macOS
+    sources: [TRexMocap]
+    info:
+      path: TRexMocap/Info.plist
+      properties:
+        CFBundleDisplayName: T-rex Mocap
+        NSCameraUsageDescription: "La webcam serve per seguire i movimenti del tuo corpo e animare il T-rex."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.trexmocap.app
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
