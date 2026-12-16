@@ -6,7 +6,7 @@ Anima il T-rex in Blender con i movimenti del tuo corpo ripresi dalla webcam.
 
 - `TRexMocap/`: codice dell'app per Mac (Swift), con le mie reti in `ModelliNostri/`.
 - `ML/`: addestramento delle reti (PyTorch): `codice/` gli script, `modelli/` i pesi addestrati e i risultati.
-- `Blender/scena/`: il T-rex (`dinosauro_rig.blend`) e gli script per camminata, pelle, luce e scrivania.
+- `Blender/scena/`: il T-rex (`dinosauro_rig.blend`), le sue texture in `textures/` e gli script per camminata, pelle, luce e scrivania.
 - `Foto360/`: l'app iPhone per i panorami 360°.
 - `Articolo/`: le relazioni tecniche (italiano e inglese).
 
