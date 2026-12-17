@@ -20,6 +20,7 @@ import json
 import math
 import socket
 import time
+from mathutils import Euler, Matrix, Vector
 
 NOME_RIG = "Rig_TRex"
 
@@ -62,12 +63,56 @@ def calcola_posa(v, s, dt, t, stato):
         j = 0.0
     metti("Mascella", x=s.bocca_chiusa + j * (s.bocca_max - s.bocca_chiusa))
 
+    # ---- camminata: la riconosce dalle gambe che si alternano avanti/indietro
+    for k, d in (("energia", 0.0), ("diff_prec", None), ("yaw", 0.0),
+                 ("sway_lento", None), ("cammino", 0.0)):
+        stato.setdefault(k, d)
+    nat = getattr(s, "camminata_naturale", True)
+    diff_grezzo = g("hipFlexL") - g("hipFlexR")   # + = sinistra avanti
+    # prima toglie il tremolio (sopra ~2 Hz), se no il rumore sembra un passo
+    if stato["diff_prec"] is None:
+        stato["diff_prec"] = diff_grezzo
+    diff = stato["diff_prec"] + (diff_grezzo - stato["diff_prec"]) * (1.0 - math.exp(-max(dt, 0.0) / 0.08))
+    vel = min(abs(diff - stato["diff_prec"]) / dt, 400.0) if dt > 0 else 0.0
+    stato["diff_prec"] = diff
+    stato["energia"] += (vel - stato["energia"]) * (1.0 - math.exp(-max(dt, 0.0) * 1.5))
+    # sotto 20°/s stai fermo, sopra 60°/s stai camminando
+    w = _lim((stato["energia"] - 20.0) / 40.0, 0.0, 1.0) if nat else 0.0
+    stato["cammino"] = w
+
+    # giro del corpo: con la sola webcam la linea dei fianchi oscilla molto mentre
+    # cammini. Una zona morta ignora le piccole rotazioni e un filtro lento fa
+    # girare il T-rex solo se ti giri davvero e resti girato.
+    yaw = g("bodyYaw")
+    if nat:
+        zm = s.giro_zona_morta + 20.0 * w
+        m = abs(yaw)
+        # sotto zm niente; da zm a 2*zm sale fino all'angolo vero; oltre, angolo pieno
+        m = 0.0 if m < zm else (2.0 * (m - zm) if m < 2.0 * zm else m)
+        yaw = math.copysign(m, yaw)
+        tc = 0.35 + 0.9 * w
+        stato["yaw"] += (yaw - stato["yaw"]) * (1.0 - math.exp(-max(dt, 0.0) / tc))
+        yaw = stato["yaw"]
+    # spostamento dei fianchi: conta solo quello rispetto a dove sei di solito,
+    # così attraversare la stanza non fa sbandare la coda
+    sway = g("sway")
+    if nat:
+        if stato["sway_lento"] is None:
+            stato["sway_lento"] = sway
+        stato["sway_lento"] += (sway - stato["sway_lento"]) * (1.0 - math.exp(-max(dt, 0.0) / 1.5))
+        sway = sway - stato["sway_lento"]
+    # mentre cammini le spalle ruotano per bilanciare le braccia: non è un giro del busto
+    twist = g("torsoTwist") * (1.0 - 0.75 * w)
+    # ritmo dei tuoi passi -> fase del ciclo di camminata del T-rex
+    fase, falcata = _segui_passo(stato, diff, dt)
+    wp = w * getattr(s, "passo_trex", 1.0)        # quanto conta il passo da T-rex
+
     # testa e collo: il movimento si divide sulle 4 ossa
     gira = g("headYaw") * s.testa * (-1 if s.inv_testa_gira else 1)
     su = g("headPitch") * s.testa * (-1 if s.inv_testa_su else 1)
     incl = g("headRoll") * s.testa
-    for osso, w in COLLO:
-        metti(osso, x=_lim(su * w, -30, 30), z=_lim(-gira * w, -35, 35))
+    for osso, quota in COLLO:
+        metti(osso, x=_lim(su * quota, -30, 30), z=_lim(-gira * quota, -35, 35))
     metti("Testa", y=_lim(incl * 0.6, -25, 25))
 
     # busto -> colonna, giro del corpo -> bacino
@@ -75,14 +120,43 @@ def calcola_posa(v, s, dt, t, stato):
         metti(osso,
               x=_lim(g("torsoPitch") * s.busto / 3, -15, 15),
               y=_lim(g("torsoSide") * s.busto / 3, -12, 12),
-              z=_lim(-g("torsoTwist") * s.busto / 3, -15, 15))
-    giro = g("bodyYaw") * s.corpo * (-1 if s.inv_corpo else 1)
-    metti("Bacino", z=_lim(-giro, -90, 90))
+              z=_lim(-twist * s.busto / 3, -15, 15))
+    giro = yaw * s.corpo * (-1 if s.inv_corpo else 1)
+    stato["giro"] = giro
+    if getattr(s, "sul_piano", False):
+        # mentre cammini sul pavimento il giro del corpo serve a sterzare:
+        # il bacino ne mostra solo una parte
+        giro_bacino = giro * (1.0 - 0.7 * w)
+    else:
+        giro_bacino = giro
+    metti("Bacino", z=_lim(-giro_bacino, -90, 90))
+
+    # testa stabilizzata come negli uccelli: se il busto si piega, il collo
+    # compensa una parte, così lo sguardo resta in avanti
+    piega_busto = _lim(g("torsoPitch") * s.busto, -45, 45)
+    metti("Collo.1", x=-0.25 * piega_busto)
+    metti("Collo.3", x=-0.15 * piega_busto)
+
+    # da fermo: se alzi una gamba il peso va sull'altra; bacino e schiena si
+    # inclinano verso la zampa d'appoggio (+ = peso sulla sinistra)
+    peso = _lim((g("kneeR") - g("kneeL")) / 60.0, -1.0, 1.0) * (1.0 - w)
+    metti("Bacino", y=4.0 * peso)
+    for osso in COLONNA:
+        metti(osso, y=-1.5 * peso)
+
+    # respiro: il torace si alza e si abbassa, testa e collo compensano
+    if getattr(s, "respiro", True):
+        r = (1 - math.cos(2 * math.pi * t / 2.6)) / 2 * (1.0 - 0.5 * w)
+        metti("Colonna.3", x=-1.2 * r)
+        metti("Collo.1", x=0.7 * r)
+        metti("Testa", x=-0.6 * r)
 
     # zampe (la sinistra del dinosauro è la tua sinistra)
     for lato, segno in (("L", 1.0), ("R", -1.0)):
         avanti = g("hipFlex" + lato) * s.gambe
-        apre = g("hipAbd" + lato) * s.gambe
+        # camminando, la gamba che va avanti verso la webcam sembra "aprirsi":
+        # l'apertura laterale conta meno
+        apre = g("hipAbd" + lato) * s.gambe * (1.0 - 0.6 * w)
         ginocchio = max(0.0, g("knee" + lato)) * s.gambe
         metti("Coscia." + lato, x=_lim(-avanti, -70, 50), z=_lim(-segno * apre, -30, 30))
         metti("Stinco." + lato, x=_lim(ginocchio, -10, 90))
@@ -101,8 +175,9 @@ def calcola_posa(v, s, dt, t, stato):
         metti("DitoMano.2." + lato, x=_lim(g("dita2" + lato), 0, 1) * 70 * s.mani)
 
     # coda: fa da contrappeso e segue con un po' di ritardo, come un'onda
-    bersaglio_z = s.coda * (g("sway") * 80.0 + g("torsoTwist") * 0.6 + giro * 0.3)
-    bersaglio_x = s.coda * g("torsoPitch") * 0.3
+    bersaglio_z = s.coda * (sway * 80.0 + twist * 0.6 + giro * 0.3 - 6.0 * peso)
+    # se il busto va avanti la coda sale per bilanciare
+    bersaglio_x = s.coda * piega_busto * 0.5
     a = 1.0 - math.exp(-max(dt, 0.0) * 8.0)
     cz, cx = stato["coda_z"], stato["coda_x"]
     for i in range(len(CODA)):
@@ -116,7 +191,168 @@ def calcola_posa(v, s, dt, t, stato):
             z += 2.0 * math.sin(2 * math.pi * 0.3 * t - i * 0.45)
         metti(osso, x=_lim(cx[i] * 1.5 / len(CODA), -12, 12), z=_lim(z, -15, 15))
 
-    return posa
+    # passo da T-rex: mentre cammini le zampe seguono il ciclo del dinosauro
+    # (al tuo ritmo e con la tua ampiezza) invece di copiare le gambe umane;
+    # bacino, schiena, collo, coda e braccine aggiungono il loro movimento
+    if wp > 0.001:
+        for osso, (gx, gy, gz) in passo_trex(fase, falcata).items():
+            px, py, pz = posa.get(osso, (0.0, 0.0, 0.0))
+            if osso.startswith(("Coscia", "Stinco", "Metatarso")):
+                posa[osso] = (px + (gx - px) * wp, py + (gy - py) * wp, pz + (gz - pz) * wp)
+            else:
+                posa[osso] = (px + gx * wp, py + gy * wp, pz + gz * wp)
+
+    return molle(posa, s, dt, stato)
+
+
+# ------------------------------------------------------------- biomeccanica
+TAU = 2 * math.pi
+
+
+def _onda(fase, ritardo=0.0):
+    return math.cos(TAU * (fase - ritardo))
+
+
+def _liscio(x):
+    x = _lim(x, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def _segui_passo(stato, diff, dt):
+    """Segue il ritmo dei passi con un oscillatore che si aggancia alle tue gambe.
+    diff = coscia sinistra - destra (gradi, già filtrata). Fase 0 = sinistra tutta avanti.
+    Ritorna (fase 0..1, falcata)."""
+    for k, d in (("p_fase", 0.0), ("p_freq", 0.8), ("p_amp", 0.0), ("p_d", None),
+                 ("p_vel", 0.0), ("p_ultimo_su", None), ("p_t", 0.0)):
+        stato.setdefault(k, d)
+    if dt <= 0:
+        stato["p_d"] = diff
+        return stato["p_fase"], 0.0
+    dt = min(dt, 0.1)
+    stato["p_t"] += dt
+    prec = diff if stato["p_d"] is None else stato["p_d"]
+    stato["p_d"] = diff
+    stato["p_vel"] += ((diff - prec) / dt - stato["p_vel"]) * (1.0 - math.exp(-dt / 0.06))
+    # frequenza: tempo tra due passaggi per lo zero verso l'alto
+    if prec < 0 <= diff:
+        if stato["p_ultimo_su"] is not None:
+            periodo = stato["p_t"] - stato["p_ultimo_su"]
+            if 0.6 < periodo < 2.5:
+                stato["p_freq"] += (1.0 / periodo - stato["p_freq"]) * 0.5
+        stato["p_ultimo_su"] = stato["p_t"]
+    om = TAU * stato["p_freq"]
+    # fase misurata: diff = A cos(fase) -> velocità = -A om sin(fase)
+    # + il ritardo del filtro anti-tremolio su diff (0.08 s), così il T-rex non resta indietro
+    misura = (math.atan2(-stato["p_vel"] / om, diff) + math.atan(om * 0.08)) / TAU
+    amp = math.hypot(diff, stato["p_vel"] / om)
+    stato["p_amp"] += (amp - stato["p_amp"]) * (1.0 - math.exp(-dt / 0.5))
+    # l'oscillatore avanza da solo (movimento continuo) e si corregge verso la misura
+    stato["p_fase"] = (stato["p_fase"] + stato["p_freq"] * dt) % 1.0
+    err = (misura - stato["p_fase"] + 0.5) % 1.0 - 0.5
+    stato["p_fase"] = (stato["p_fase"] + err * (1.0 - math.exp(-dt / 0.25))) % 1.0
+    return stato["p_fase"], _lim(stato["p_amp"] / 40.0, 0.4, 1.3)
+
+
+def _zampa(f, falcata):
+    """Angoli di una zampa (come in scena/trex_camminata.py). f = 0: piede a terra davanti."""
+    f %= 1.0
+    if f < 0.6:      # appoggio: la coscia va indietro lentamente, spingendo
+        coscia = -24 + 46 * (f / 0.6)
+    else:            # volo: torna avanti veloce
+        coscia = 22 - 46 * _liscio((f - 0.6) / 0.4)
+    coscia *= falcata
+    volo = math.sin(math.pi * (f - 0.6) / 0.4) if f >= 0.6 else 0.0
+    appoggio = math.sin(math.pi * f / 0.6) if f < 0.6 else 0.0
+    stinco = 12 + 48 * volo * falcata + 6 * appoggio
+    spinta = _liscio((f - 0.45) / 0.15) * (1 - _liscio((f - 0.6) / 0.1)) if f < 0.7 else 0.0
+    metatarso = -0.75 * stinco + 20 * spinta - 10 * volo
+    return coscia, stinco, metatarso, volo
+
+
+def passo_trex(fase, falcata):
+    """Un istante del ciclo di camminata del T-rex (gradi). Zampe assolute, il resto da aggiungere."""
+    rot = {}
+
+    def metti(osso, x=0.0, y=0.0, z=0.0):
+        a = rot.get(osso, (0.0, 0.0, 0.0))
+        rot[osso] = (a[0] + x, a[1] + y, a[2] + z)
+
+    giu = (1 - _onda(fase * 2, 0.08)) / 2         # il bacino scende a ogni appoggio
+    peso = _onda(fase, 0.25)                      # + = peso sulla zampa sinistra
+    for lato, sfasa, segno in (("L", 0.0, 1.0), ("R", 0.5, -1.0)):
+        f = fase + sfasa
+        coscia, stinco, metatarso, volo = _zampa(f, falcata)
+        metti("Coscia." + lato, x=coscia, z=-segno * 2 * volo)
+        metti("Stinco." + lato, x=stinco)
+        metti("Metatarso." + lato, x=metatarso)
+        metti("Braccio." + lato, x=-6 * _onda(f), z=-segno * 2 * _onda(f, 0.2))
+        metti("Avambraccio." + lato, x=-4 * _onda(f, 0.1))
+    metti("Bacino", x=-2 * giu, y=3.5 * peso, z=4.5 * _onda(fase))
+    # schiena: onda a S che sale verso il collo
+    for i, osso in enumerate(COLONNA):
+        rit = 0.07 * (i + 1)
+        metti(osso, x=0.9 * giu * (1 - 0.3 * i) - 0.6 * _onda(fase * 2, 0.1 + rit),
+              y=-1.3 * peso + 0.6 * _onda(fase, rit + 0.1),
+              z=-(1.6 + 0.4 * i) * _onda(fase, rit) * (-1 if i == 1 else 1))
+    # collo e testa compensano: la testa resta quasi ferma
+    metti("Collo.1", x=1.5 * giu, z=-1.2 * _onda(fase, 0.1))
+    metti("Collo.2", x=1.0 * giu, z=-1.0 * _onda(fase, 0.15))
+    metti("Collo.3", x=-1.0 * giu, z=-0.8 * _onda(fase, 0.2))
+    metti("Testa", x=-2.0 * giu, z=0.6 * _onda(fase, 0.3))
+    # coda: contrappeso, onda che cresce verso la punta
+    for i, osso in enumerate(CODA, start=1):
+        rit = 0.055 * i
+        frusta = 1 + 0.6 * max(0, i - 6)
+        metti(osso, x=-1.2 * _onda(fase * 2, 0.1 + rit) + 0.4,
+              y=0.6 * _onda(fase, rit + 0.1),
+              z=-(1.5 + 0.35 * i) * _onda(fase, rit) * frusta * 0.8)
+    return rot
+
+
+# Ogni parte del corpo ha il suo peso: frequenza (Hz, più bassa = più pesante e lenta)
+# e smorzamento (1 = si ferma senza rimbalzare, meno di 1 = un piccolo rimbalzo).
+MOLLE = (("Mascella", 9.0, 1.0), ("Testa", 4.5, 0.8), ("Collo", 3.5, 0.85),
+         ("Colonna", 2.6, 0.9), ("Bacino", 2.2, 0.95),
+         ("Coscia", 5.0, 0.9), ("Stinco", 5.5, 0.9), ("Metatarso", 6.0, 0.9),
+         ("Braccio", 3.5, 0.55), ("Avambraccio", 3.5, 0.5), ("DitoMano", 6.0, 0.7),
+         ("Coda", 2.4, 0.6))
+
+
+def _molla_di(osso):
+    for prefisso, f, z in MOLLE:
+        if osso.startswith(prefisso):
+            return f, z
+    return 5.0, 0.9
+
+
+def molle(posa, s, dt, stato):
+    """Le ossa non saltano subito alla posa: ci arrivano come masse su una molla,
+    con inerzia e (per coda e braccine) un piccolo rimbalzo."""
+    fl = getattr(s, "fluidita", 1.0)
+    if fl <= 0.01:
+        return posa
+    m = stato.setdefault("molle", {})
+    if dt <= 0:
+        for osso, p in posa.items():
+            m[osso] = [list(p), [0.0, 0.0, 0.0]]
+        return posa
+    dt = min(dt, 0.1)
+    passi = max(1, int(math.ceil(dt * 240)))
+    h = dt / passi
+    fuori = {}
+    for osso, bers in posa.items():
+        if osso not in m:
+            m[osso] = [list(bers), [0.0, 0.0, 0.0]]
+        x, v = m[osso]
+        f, z = _molla_di(osso)
+        om = TAU * f / fl
+        for _ in range(passi):
+            for a in range(3):
+                acc = om * om * (bers[a] - x[a]) - 2 * z * om * v[a]
+                v[a] += acc * h
+                x[a] += v[a] * h
+        fuori[osso] = (x[0], x[1], x[2])
+    return fuori
 
 
 def sblocca_mascella(rig, s):
@@ -167,6 +403,111 @@ def leggi_pacchetti():
         STATO["ricevuti"] += 1
 
 
+# ------------------------------------------------------------- sul pavimento
+# Catena di ogni zampa, dalla radice alla punta del dito centrale.
+def _catena(lato):
+    return ["Radice", "Bacino", f"Coscia.{lato}", f"Stinco.{lato}", f"Metatarso.{lato}",
+            f"Dito.3.{lato}", f"Dito.3.2.{lato}", f"Dito.3.3.{lato}"]
+
+
+# punti che possono toccare terra: base delle dita (fine del metatarso) e punta del dito
+_APPOGGI = ("Metatarso.", "Dito.3.", "Dito.3.3.")
+
+
+def piedi(rig, posa=None, riposo=False):
+    """Dove sono i punti d'appoggio di ogni piede, nello spazio dello scheletro.
+    Cinematica diretta: rotazioni di `posa` (gradi) per le ossa che muoviamo,
+    la posa attuale per le altre; riposo=True usa lo scheletro fermo."""
+    posa = posa or {}
+    ossa, pbs = rig.data.bones, rig.pose.bones
+    fuori = {}
+    for lato in "LR":
+        M, prec, punti = Matrix.Identity(4), None, []
+        for nome in _catena(lato):
+            b, pb = ossa.get(nome), pbs.get(nome)
+            if b is None or pb is None:
+                break
+            locale = b.matrix_local if prec is None else prec.matrix_local.inverted() @ b.matrix_local
+            if riposo:
+                base = Matrix.Identity(4)
+            elif nome in posa:
+                base = Matrix.Translation(pb.location) @ \
+                    Euler([math.radians(a) for a in posa[nome]], 'XYZ').to_matrix().to_4x4()
+            else:
+                base = pb.matrix_basis
+            M = M @ locale @ base
+            if nome.startswith(_APPOGGI):
+                punti.append(M @ Vector((0.0, b.length, 0.0)))
+            prec = b
+        fuori[lato] = punti
+    return fuori
+
+
+def _piu_basso(punti):
+    return min(punti, key=lambda p: p.z) if punti else None
+
+
+def cammina_sul_piano(rig, posa, dt, stato, s):
+    """Sposta il T-rex sul pavimento: il piede d'appoggio resta fermo a terra
+    e il corpo avanza di quanto quel piede scorre all'indietro; il giro del corpo
+    mentre cammini fa sterzare; il piede più basso tocca sempre il pavimento."""
+    if "suolo" not in stato:
+        bassi = [_piu_basso(p) for p in piedi(rig, riposo=True).values()]
+        bassi = [p.z for p in bassi if p is not None]
+        stato["suolo"] = min(bassi) if bassi else 0.0
+        stato["quota"] = 0.0
+        stato["pied_app"] = None
+        stato["pied_pos"] = None
+        stato.setdefault("partenza", (rig.location.copy(), rig.rotation_euler.copy()))
+    if dt <= 0:
+        return
+    dt = min(dt, 0.1)
+    tutti = piedi(rig, posa)
+    if not tutti.get("L") or not tutti.get("R"):
+        return
+    # per l'altezza conta il punto più basso del piede (base o punta del dito);
+    # per l'avanzamento sempre lo stesso punto, la base delle dita, se no salterebbe
+    pts = {l: _piu_basso(p) for l, p in tutti.items()}
+    base = {l: p[0] for l, p in tutti.items()}
+
+    # piede d'appoggio: il più basso, ma cambia solo se l'altro è più basso di 1 cm
+    app = stato["pied_app"]
+    altro = {"L": "R", "R": "L"}
+    if app is None or pts[altro[app]].z < pts[app].z - 0.01:
+        nuovo = "L" if pts["L"].z <= pts["R"].z else "R"
+        if nuovo != app:
+            stato["pied_app"], stato["pied_pos"] = nuovo, None
+            app = nuovo
+    p = pts[app]
+
+    # altezza: il piede d'appoggio sta sul pavimento (il corpo scende se pieghi le zampe)
+    bersaglio = stato["suolo"] - p.z
+    stato["quota"] += (bersaglio - stato["quota"]) * (1.0 - math.exp(-dt / 0.05))
+
+    # avanti: quanto il piede d'appoggio è scivolato nello spazio dello scheletro
+    w = stato.get("cammino", 0.0)
+    attivo = _liscio((w - 0.2) / 0.5)          # da fermo i piccoli tremolii non lo spostano
+    mossa = Vector((0.0, 0.0))
+    b = base[app]
+    if stato["pied_pos"] is not None:
+        d = b.xy - stato["pied_pos"]
+        if d.length < 0.05:                    # salti strani: ignorali
+            mossa = -d * attivo * getattr(s, "passo_lungo", 1.0)
+    stato["pied_pos"] = b.xy.copy()
+
+    # sterzo: mentre cammini, ruotare il corpo fa cambiare direzione
+    sterzo = math.radians(_lim(stato.get("giro", 0.0), -60, 60)) * getattr(s, "sterzo", 1.0) * w
+    rig.rotation_euler.z += sterzo * dt
+
+    # dallo spazio dello scheletro al mondo (solo sul piano)
+    rz = rig.rotation_euler.z
+    c, sn = math.cos(rz), math.sin(rz)
+    sc = rig.scale.x
+    rig.location.x += (c * mossa.x - sn * mossa.y) * sc
+    rig.location.y += (sn * mossa.x + c * mossa.y) * sc
+    rig.location.z = stato["partenza"][0].z + stato["quota"] * rig.scale.z
+
+
 def giro(ora=None):
     """Un passo: legge i pacchetti, muove lo scheletro, registra se serve."""
     ora = time.time() if ora is None else ora
@@ -186,6 +527,8 @@ def giro(ora=None):
     if rig is not None and v is not None:
         posa = calcola_posa(v, s, dt, ora, STATO)
         applica_posa(rig, posa)
+        if s.sul_piano:
+            cammina_sul_piano(rig, posa, dt, STATO, s)
         if STATO["reg"]:
             fps = scena.render.fps / scena.render.fps_base
             frame = STATO["reg_inizio"] + int((ora - STATO["reg_t0"]) * fps + 1e-6)
@@ -194,6 +537,9 @@ def giro(ora=None):
                     pb = rig.pose.bones.get(osso)
                     if pb is not None:
                         pb.keyframe_insert("rotation_euler", frame=frame, group=osso)
+                if s.sul_piano:   # anche dove si trova e dove guarda
+                    rig.keyframe_insert("location", frame=frame)
+                    rig.keyframe_insert("rotation_euler", frame=frame)
                 STATO["reg_ultimo"] = frame
                 if frame > scena.frame_end:
                     scena.frame_end = frame
@@ -232,6 +578,31 @@ class TrexMocapImpostazioni(bpy.types.PropertyGroup):
     braccia: bpy.props.FloatProperty(name="Braccine", default=0.6, min=0, max=3)
     coda: bpy.props.FloatProperty(name="Coda", default=1.0, min=0, max=3)
     coda_viva: bpy.props.BoolProperty(name="Coda che dondola", default=True)
+    camminata_naturale: bpy.props.BoolProperty(
+        name="Camminata naturale", default=True,
+        description="Quando cammini, ignora le oscillazioni dei fianchi e il dondolio delle spalle "
+                    "e aggiunge il passo da dinosauro")
+    giro_zona_morta: bpy.props.FloatProperty(
+        name="Giro: ignora sotto (°)", default=12, min=0, max=45,
+        description="Le rotazioni del corpo più piccole di così non fanno girare il T-rex")
+    fluidita: bpy.props.FloatProperty(
+        name="Peso e fluidità", default=1.0, min=0, max=3,
+        description="Inerzia delle ossa: più alto = movimenti più morbidi e pesanti, 0 = nessuna")
+    passo_trex: bpy.props.FloatProperty(
+        name="Passo da T-rex", default=1.0, min=0, max=1,
+        description="Quando cammini, le zampe seguono il ciclo del dinosauro al tuo ritmo "
+                    "(0 = copiano le tue gambe)")
+    respiro: bpy.props.BoolProperty(name="Respiro", default=True)
+    sul_piano: bpy.props.BoolProperty(
+        name="Cammina sul pavimento", default=True,
+        description="Quando alterni le gambe il T-rex avanza, con i piedi che restano a terra; "
+                    "ruotando il corpo mentre cammini cambia direzione")
+    passo_lungo: bpy.props.FloatProperty(
+        name="Lunghezza del passo", default=1.0, min=0, max=3,
+        description="1 = il corpo avanza esattamente quanto il piede a terra (niente scivolate)")
+    sterzo: bpy.props.FloatProperty(
+        name="Sterzata", default=1.0, min=0, max=3,
+        description="Quanto in fretta cambia direzione quando ruoti il corpo mentre cammini")
     inv_testa_gira: bpy.props.BoolProperty(name="Inverti: testa gira", default=False)
     inv_testa_su: bpy.props.BoolProperty(name="Inverti: testa su/giù", default=False)
     inv_corpo: bpy.props.BoolProperty(name="Inverti: giro del corpo", default=False)
@@ -257,6 +628,10 @@ class TREX_OT_collega(bpy.types.Operator):
             return {'CANCELLED'}
         STATO["sock"] = sock
         STATO["t_prec"] = None
+        STATO.update(energia=0.0, diff_prec=None, yaw=0.0, sway_lento=None, cammino=0.0)
+        for k in [k for k in STATO if k in ("molle", "suolo", "partenza", "quota", "giro")
+                  or k.startswith(("p_", "pied_"))]:
+            del STATO[k]
         sblocca_mascella(bpy.data.objects[NOME_RIG], context.scene.trex_mocap)
         if not bpy.app.timers.is_registered(_timer):
             bpy.app.timers.register(_timer, persistent=True)
@@ -386,6 +761,22 @@ class TREX_OT_riposo(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class TREX_OT_partenza(bpy.types.Operator):
+    bl_idname = "trex_mocap.partenza"
+    bl_label = "Torna al punto di partenza"
+    bl_description = "Rimette il T-rex dove era quando hai premuto Collega"
+
+    def execute(self, context):
+        rig = bpy.data.objects.get(NOME_RIG)
+        if rig and "partenza" in STATO:
+            loc, rot = STATO["partenza"]
+            rig.location = loc
+            rig.rotation_euler = rot
+            STATO["pied_pos"] = None
+            STATO["quota"] = 0.0
+        return {'FINISHED'}
+
+
 class TREX_PT_pannello(bpy.types.Panel):
     bl_label = "T-rex Mocap"
     bl_space_type = 'VIEW_3D'
@@ -420,6 +811,24 @@ class TREX_PT_pannello(bpy.types.Panel):
         box.prop(s, "coda_viva")
 
         box = self.layout.box()
+        box.prop(s, "sul_piano")
+        if s.sul_piano:
+            box.prop(s, "passo_lungo", slider=True)
+            box.prop(s, "sterzo", slider=True)
+            box.operator("trex_mocap.partenza", icon='LOOP_BACK')
+
+        box = self.layout.box()
+        box.label(text="Biomeccanica")
+        box.prop(s, "fluidita", slider=True)
+        box.prop(s, "respiro")
+        box.prop(s, "camminata_naturale")
+        if s.camminata_naturale:
+            box.prop(s, "passo_trex", slider=True)
+            box.prop(s, "giro_zona_morta", slider=True)
+            if STATO["sock"] is not None:
+                box.label(text=f"Camminata: {int(STATO.get('cammino', 0) * 100)}%", icon='MOD_DYNAMICPAINT')
+
+        box = self.layout.box()
         box.label(text="Se un movimento va al contrario")
         for k in ("inv_testa_gira", "inv_testa_su", "inv_corpo"):
             box.prop(s, k)
@@ -439,7 +848,7 @@ def ferma_tutto():
 
 
 CLASSI = (TrexMocapImpostazioni, TREX_OT_collega, TREX_OT_scollega,
-          TREX_OT_registra, TREX_OT_carica, TREX_OT_riposo, TREX_PT_pannello)
+          TREX_OT_registra, TREX_OT_carica, TREX_OT_riposo, TREX_OT_partenza, TREX_PT_pannello)
 
 
 def register():
