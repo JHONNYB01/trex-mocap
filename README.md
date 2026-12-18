@@ -292,5 +292,5 @@ Then rebuild the app in Xcode. On an Apple-silicon Mac the scripts use the GPU (
 
 - **Training data:** [COCO-WholeBody](https://github.com/jin-s13/COCO-WholeBody) annotations (CC BY 4.0) on [COCO](https://cocodataset.org/) images. The images keep their original Flickr licences.
 - **Pre-trained backbone:** ResNet-18 ImageNet weights from [torchvision](https://pytorch.org/vision/).
-- **T-rex model and textures:** the "Tyrant King" Tyrannosaurus model, downloaded online. I couldn't find its original page or licence. If you're the author, please open an issue and I'll add credit or remove it.
+- **T-rex model and textures:** ["Tyrant King - Tyrannosaurus"](https://sketchfab.com/mschanz/models) by **Marcel Schanz**, from Sketchfab, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: I added a skeleton (rig) with bone weights for animation and adjusted the materials.
 - **Code, rig, add-on and trained networks:** by me.
