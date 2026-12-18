@@ -16,3 +16,9 @@ __pycache__/
 .DS_Store
 *.blend1
 *.part
+
+# foto e video girati in casa (non pubblici)
+Blender/scena/trex_luce_casa.png
+Blender/scena/trex_scrivania_prova.mp4
+Blender/scena/trex_storia_fotogrammi.png
+*.bak

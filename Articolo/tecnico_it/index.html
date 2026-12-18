@@ -74,7 +74,7 @@ footer{margin-top:60px;font-size:13px;color:var(--mut);border-top:1px solid var(
 </section>
 
 <div class="kpis">
-  <div class="kpi"><b>150</b><span>punti del corpo trovati in ogni fotogramma</span></div>
+  <div class="kpi"><b>133</b><span>punti del corpo trovati in ogni fotogramma</span></div>
   <div class="kpi"><b>~35 ms</b><span>per analizzare un fotogramma, quindi in tempo reale</span></div>
   <div class="kpi"><b>89%</b><span>delle articolazioni delle dita trovate con precisione, era <i>80%</i></span></div>
   <div class="kpi"><b>99,5%</b><span>dei punti del viso trovati con precisione, era <i>91%</i></span></div>
@@ -91,7 +91,7 @@ footer{margin-top:60px;font-size:13px;color:var(--mut);border-top:1px solid var(
 
 <h2 id="viaggio">Il viaggio di un fotogramma, dalla webcam a Blender</h2>
 <p>Ogni trentesimo di secondo la camera scatta un'immagine, e quell'immagine fa un breve viaggio.</p>
-<p>Per prima cosa l'app cerca <b>dove sei</b> nell'inquadratura e ritaglia un rettangolo attorno a te. Quel ritaglio passa alla prima rete, <b>CorpoNostro</b>, che trova 23 punti: testa, spalle, gomiti, polsi, fianchi, ginocchia, caviglie e, per ogni piede, alluce, mignolo e tallone. Sapendo dove sono gomiti e polsi, l'app ritaglia poi le due mani e le passa a <b>ManoNostra</b>, che trova 21 punti per mano, cioè tutte le falangi delle cinque dita. Allo stesso modo ritaglia il viso e lo passa a <b>VisoNostro</b>, che trova 68 punti tra occhi, sopracciglia, naso, labbra e contorno del viso. In tutto sono 150 punti, trovati in circa 35 millesimi di secondo.</p>
+<p>Per prima cosa l'app cerca <b>dove sei</b> nell'inquadratura e ritaglia un rettangolo attorno a te. Quel ritaglio passa alla prima rete, <b>CorpoNostro</b>, che trova 23 punti: testa, spalle, gomiti, polsi, fianchi, ginocchia, caviglie e, per ogni piede, alluce, mignolo e tallone. Sapendo dove sono gomiti e polsi, l'app ritaglia poi le due mani e le passa a <b>ManoNostra</b>, che trova 21 punti per mano, cioè tutte le falangi delle cinque dita. Allo stesso modo ritaglia il viso e lo passa a <b>VisoNostro</b>, che trova 68 punti tra occhi, sopracciglia, naso, labbra e contorno del viso. In tutto sono 133 punti, trovati in circa 35 millesimi di secondo.</p>
 <p>Questi punti però sono piatti, disegnati sull'immagine. Un po' di geometria li trasforma in uno scheletro 3D, e dallo scheletro l'app ricava 27 angoli: quanto giri la testa, quanto pieghi il busto, quanto alzi un braccio, quanto apri la bocca, e così via. Un filtro toglie il tremolio, e gli angoli partono verso Blender attraverso la rete locale del Mac. Lì un add-on che ho scritto io li riceve e muove le ossa del T-rex.</p>
 
 
@@ -277,7 +277,7 @@ PCK@α = quota di punti visibili con  d_j < α · scala</pre>
 <tr><td>Mani</td><td>ritaglio da gomito e polso, secondo passaggio centrato sulla mano trovata, articolazioni accettate sopra 0,08. Chiusura di ogni dito tranne il pollice = clamp((1,85 − r) / 0,8; 0; 1), con r = |punta − polso| / |base del dito − polso|</td></tr>
 <tr><td>Filtro sui punti</td><td>One Euro, frequenza minima 1,5 Hz, β = 8, si azzera dopo 0,5 s senza il punto</td></tr>
 <tr><td>Filtro sugli angoli</td><td>One Euro, frequenza minima 1,2 Hz, β = 0,02 (canali 0–1: 2,0 Hz, β = 2,0)</td></tr>
-<tr><td>Velocità</td><td>150 punti in 31–43 ms per fotogramma sull'M4 (corpo con specchio, 2 mani, viso)</td></tr>
+<tr><td>Velocità</td><td>133 punti (150 con quelli ricavati da questi) in 31–43 ms per fotogramma sull'M4 (corpo con specchio, 2 mani, viso)</td></tr>
 </tbody>
 </table>
 

@@ -74,7 +74,7 @@ footer{margin-top:60px;font-size:13px;color:var(--mut);border-top:1px solid var(
 </section>
 
 <div class="kpis">
-  <div class="kpi"><b>150</b><span>body points found in every frame</span></div>
+  <div class="kpi"><b>133</b><span>body points found in every frame</span></div>
   <div class="kpi"><b>~35 ms</b><span>to analyse one frame, so it runs in real time</span></div>
   <div class="kpi"><b>89%</b><span>of finger joints found accurately, up from <i>80%</i></span></div>
   <div class="kpi"><b>99.5%</b><span>of face points found accurately, up from <i>91%</i></span></div>
@@ -91,7 +91,7 @@ footer{margin-top:60px;font-size:13px;color:var(--mut);border-top:1px solid var(
 
 <h2 id="journey">The journey of a frame, from the webcam to Blender</h2>
 <p>Every thirtieth of a second the camera takes a picture, and that picture goes on a short journey.</p>
-<p>First, the app looks for <b>where you are</b> in the frame and crops a rectangle around you. That crop goes to the first network, <b>CorpoNostro</b>, which finds 23 points: head, shoulders, elbows, wrists, hips, knees, ankles and, for each foot, big toe, little toe and heel. Knowing where the elbows and wrists are, the app then crops both hands and passes them to <b>ManoNostra</b>, which finds 21 points per hand, that is, every joint of all five fingers. In the same way it crops the face and passes it to <b>VisoNostro</b>, which finds 68 points across the eyes, eyebrows, nose, lips and jawline. That makes 150 points, found in about 35 milliseconds.</p>
+<p>First, the app looks for <b>where you are</b> in the frame and crops a rectangle around you. That crop goes to the first network, <b>CorpoNostro</b>, which finds 23 points: head, shoulders, elbows, wrists, hips, knees, ankles and, for each foot, big toe, little toe and heel. Knowing where the elbows and wrists are, the app then crops both hands and passes them to <b>ManoNostra</b>, which finds 21 points per hand, that is, every joint of all five fingers. In the same way it crops the face and passes it to <b>VisoNostro</b>, which finds 68 points across the eyes, eyebrows, nose, lips and jawline. That makes 133 points, found in about 35 milliseconds.</p>
 <p>These points are flat, though, drawn on the image. A bit of geometry turns them into a 3D skeleton, and from the skeleton the app derives 27 angles: how much you turn your head, how far you bend your torso, how high you raise an arm, how wide you open your mouth, and so on. A filter removes the jitter, and the angles are sent to Blender over the Mac's local network. There, an add-on I wrote receives them and moves the T-rex's bones.</p>
 
 <h2 id="learning">How my networks learned</h2>
@@ -276,7 +276,7 @@ PCK@α = share of visible keypoints with  d_j < α · scale</pre>
 <tr><td>Hands</td><td>crop from elbow and wrist, second pass centred on the hand found, joints accepted above 0.08. Curl of each finger except the thumb = clamp((1.85 − r) / 0.8, 0, 1), where r = |fingertip − wrist| / |finger base − wrist|</td></tr>
 <tr><td>Point filter</td><td>One Euro, min cutoff 1.5 Hz, β = 8, reset after 0.5 s without the point</td></tr>
 <tr><td>Angle filter</td><td>One Euro, min cutoff 1.2 Hz, β = 0.02 (0–1 channels: 2.0 Hz, β = 2.0)</td></tr>
-<tr><td>Speed</td><td>150 keypoints in 31–43 ms per frame on the M4 (body with flip, 2 hands, face)</td></tr>
+<tr><td>Speed</td><td>133 keypoints (150 with the points derived from them) in 31–43 ms per frame on the M4 (body with flip, 2 hands, face)</td></tr>
 </tbody>
 </table>
 
