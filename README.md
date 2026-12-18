@@ -216,7 +216,7 @@ Option B also works without Blender running while you record.
 
 **2. Three networks find 133 keypoints.** The body network finds 23 points. From the wrists the app crops each hand for the hand network (21 points each). From the head it crops the face for the face network (68 points).
 
-![Keypoints found by the three networks on an unseen photo](ML/modelli/prova_motore_app_v2.png)
+![Keypoints found by the three networks on an unseen photo](docs/images/keypoints.png)
 
 Each network is a **ResNet-18 pre-trained on ImageNet** (transfer learning) plus three deconvolution layers that output **one heatmap per joint**. The brightest spot on each heatmap is where the joint is.
 
