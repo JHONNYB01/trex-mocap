@@ -1,10 +1,10 @@
-"""Parti in comune alle tre reti: lettura precisa dei punti dalle mappe di calore.
+"""Shared by the three networks: precise reading of the keypoints from the heatmaps.
 
-Metodo DARK (Zhang et al., CVPR 2020): la mappa viene ammorbidita con una gaussiana,
-se ne prende il logaritmo e si usa lo sviluppo di Taylor al secondo ordine attorno al
-massimo per trovare il centro con precisione inferiore al pixel.
-Le coordinate restituite sono in pixel della MAPPA (moltiplicare per 4 per il ritaglio):
-in addestramento il punto p del ritaglio diventa il centro p/4 della mappa.
+DARK method (Zhang et al., CVPR 2020): the map is smoothed with a Gaussian,
+its logarithm is taken, and a second-order Taylor expansion around the maximum
+gives the centre with sub-pixel precision.
+The returned coordinates are in HEATMAP pixels (multiply by 4 for the crop):
+during training, point p of the crop becomes the centre p/4 of the heatmap.
 """
 import math
 
@@ -21,7 +21,7 @@ def _gaussiana(sigma):
 
 
 def punti_dark(m, sigma):
-    """m: mappe (n, j, h, w). Ritorna (n, j, 2) coordinate in pixel della mappa e (n, j) fiducia."""
+    """m: heatmaps (n, j, h, w). Returns (n, j, 2) coordinates in heatmap pixels and (n, j) confidence."""
     m = m.float().cpu()
     n, j, h, w = m.shape
     val, idx = m.reshape(n, j, -1).max(-1)
@@ -50,7 +50,7 @@ def punti_dark(m, sigma):
 
 
 if __name__ == "__main__":
-    # prova: gaussiane con centro noto
+    # test: Gaussians with a known centre
     import random
     h, w, s = 64, 48, 2.0
     yy, xx = torch.meshgrid(torch.arange(h).float(), torch.arange(w).float(), indexing="ij")
@@ -62,4 +62,4 @@ if __name__ == "__main__":
         err_dark.append(math.hypot(p[0, 0, 0] - u, p[0, 0, 1] - v))
         i = mm.argmax()
         err_max.append(math.hypot(i % w - u, i // w - v))
-    print(f"errore medio (pixel della mappa): DARK {sum(err_dark)/200:.3f}, solo massimo {sum(err_max)/200:.3f}")
+    print(f"mean error (heatmap pixels): DARK {sum(err_dark)/200:.3f}, plain maximum {sum(err_max)/200:.3f}")

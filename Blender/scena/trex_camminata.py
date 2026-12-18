@@ -1,75 +1,75 @@
-# Camminata del T-rex, versione dettagliata.
+# T-rex walk, detailed version.
 #
-# Uso: in Blender apri il file del T-rex, vai nella scheda Scripting,
-# apri questo file e premi Run Script. Poi premi la barra spaziatrice.
-# L'animazione va in una nuova "action" chiamata Camminata_TRex: quella che
-# avevi prima non viene cancellata (la ritrovi nell'Action Editor).
+# Use: in Blender open the T-rex file, go to the Scripting tab,
+# open this file and press Run Script. Then press the space bar.
+# The animation goes into a new "action" called Camminata_TRex: the one you
+# had before isn't deleted (you'll find it in the Action Editor).
 #
-# Cosa anima:
-#   - ZAMPE: appoggio lento che spinge, volo veloce con ginocchio piegato,
-#     tallone che si alza prima di staccare il piede.
-#   - DITA DEI PIEDI (come le galline): la prima volta lo script rifà le ossa
-#     delle dita misurandole sul modello (gli artigli danno la punta, l'asse è
-#     preso al centro della carne), 3 falangi per dito e 2 per l'alluce, con i
-#     pesi calcolati dito per dito. A terra le dita restano piatte mentre la
-#     zampa ruota sopra e gli artigli affondano; staccandosi si arricciano una
-#     falange dopo l'altra; prima di riatterrare si allungano a ventaglio.
-#   - COSCE: la pelle di schiena, petto e dell'altro fianco non segue più la zampa.
-#   - SCHIENA: onda a S destra-sinistra e su-giù che passa dal bacino al collo,
-#     con il peso che si sposta sulla zampa d'appoggio.
-#   - RESPIRO: il torace si gonfia e si sgonfia con un ritmo suo (più lento
-#     dei passi); a ogni espirazione la bocca si socchiude, ogni tanto sbuffa
-#     aprendola di più e la richiude di scatto.
-#   - TESTA: stabilizzata come quella degli uccelli, ma ogni tanto si guarda intorno.
-#   - CODA: contrappeso con un'onda che cresce verso la punta e una frustata finale.
-#   - BRACCINE e ARTIGLI DELLE MANI: dondolano e ogni tanto si contraggono.
+# What it animates:
+#   - LEGS: slow stance that pushes, fast swing with bent knee,
+#     heel lifting before the foot leaves the ground.
+#   - TOES (like chickens): the first time, the script rebuilds the toe
+#     bones by measuring them on the model (the claws give the tip, the axis is
+#     taken at the centre of the flesh), 3 phalanges per toe and 2 for the hallux, with
+#     weights computed toe by toe. On the ground the toes stay flat while the
+#     leg rotates above and the claws dig in; lifting off they curl one
+#     phalanx after another; before landing again they stretch out in a fan.
+#   - THIGHS: the skin of the back, chest and other side no longer follows the leg.
+#   - BACK: S-shaped left-right and up-down wave travelling from the pelvis to the neck,
+#     with the weight shifting onto the supporting leg.
+#   - BREATHING: the chest inflates and deflates at its own rhythm (slower
+#     than the steps); on each exhale the mouth opens slightly, now and then it snorts
+#     opening it wider and snaps it shut.
+#   - HEAD: stabilised like a bird's, but now and then it looks around.
+#   - TAIL: counterweight with a wave that grows towards the tip and a final whip.
+#   - LITTLE ARMS and HAND CLAWS: they swing and now and then clench.
 #
-# Il ciclo dei passi si ripete; respiro, sguardo e sbuffi hanno ritmi propri,
-# così il movimento non sembra un loop meccanico.
+# The step cycle repeats; breathing, gaze and snorts have their own rhythms,
+# so the movement doesn't look like a mechanical loop.
 #
-# STORIA (STORIA = True): invece di camminare e basta, il T-rex
-#   cammina -> rallenta e si ferma con i piedi ben piantati -> si guarda a
-#   sinistra e a destra, annusa l'aria -> prende fiato, si abbassa e RUGGISCE
-#   (bocca spalancata, testa che trema, coda alzata, artigli stretti) ->
-#   scuote la testa -> riparte e se ne va.
-#   I piedi non scivolano mai: il corpo avanza solo quanto avanzano i passi.
+# STORY (STORIA = True): instead of just walking, the T-rex
+#   walks -> slows down and stops with its feet firmly planted -> looks
+#   left and right, sniffs the air -> takes a breath, crouches and ROARS
+#   (mouth wide open, head shaking, tail raised, claws clenched) ->
+#   shakes its head -> sets off again and walks away.
+#   The feet never slide: the body advances only as much as the steps do.
 #
-# Versi misurati sullo scheletro: +X porta coscia e braccio indietro, piega lo
-# stinco, abbassa collo e testa, alza la coda, affonda le dita dei piedi;
-# +Z va verso la destra del T-rex.
+# Directions measured on the skeleton: +X moves thigh and arm backwards, bends the
+# shin, lowers neck and head, raises the tail, digs the toes in;
+# +Z goes towards the T-rex's right.
 
 import bpy
 import math
 import re
 from mathutils import Euler, Quaternion, Vector
 
-# ------------------------------------------------------------------ impostazioni
+# ------------------------------------------------------------------ settings
 NOME_RIG = "Rig_TRex"
-PASSI = 4                # cicli completi (ogni ciclo = un passo per zampa)
-FOTOGRAMMI_CICLO = 36    # durata di un ciclo: più alto = più lento e pesante
-INIZIO = 1               # primo fotogramma
-SUL_POSTO = False        # True = cammina sul posto, False = avanza
-FALCATA = 1.0            # ampiezza dei passi (1 = normale)
-BOCCA_CHIUSA = -25.0     # il modello è scolpito a bocca aperta: -25° la chiude
-RESPIRO_SECONDI = 2.4    # durata di un respiro
-RESPIRO = 1.0            # quanto si gonfia il torace (1 = normale, 0 = niente)
-PRESA = 1.0              # quanto gli artigli affondano nel terreno
-SGUARDO = 1.0            # quanto si guarda intorno
-SBUFFI = True            # ogni tanto apre la bocca e la richiude di scatto
+PASSI = 4                # complete cycles (each cycle = one step per leg)
+FOTOGRAMMI_CICLO = 36    # length of one cycle: higher = slower and heavier
+INIZIO = 1               # first frame
+SUL_POSTO = False        # True = walks in place, False = moves forward
+FALCATA = 1.0            # step amplitude (1 = normal)
+BOCCA_CHIUSA = -25.0     # the model is sculpted with the mouth open: -25° closes it
+RESPIRO_SECONDI = 2.4    # length of one breath
+RESPIRO = 1.0            # how much the chest inflates (1 = normal, 0 = none)
+PRESA = 1.0              # how much the claws dig into the ground
+SGUARDO = 1.0            # how much it looks around
+SBUFFI = True            # now and then opens the mouth and snaps it shut
 
-STORIA = True            # True: cammina, si ferma, si guarda intorno, ruggisce, riparte
-PASSI_PRIMA = 3          # cicli di passi prima di fermarsi
-SOSTA_SECONDI = 8.0      # quanto resta fermo (guardarsi intorno + ruggito)
-PASSI_DOPO = 3           # cicli di passi dopo il ruggito
+STORIA = True            # True: walks, stops, looks around, roars, sets off again
+PASSI_PRIMA = 3          # step cycles before stopping
+SOSTA_SECONDI = 8.0      # how long it stays still (looking around + roar)
+PASSI_DOPO = 3           # step cycles after the roar
 # --------------------------------------------------------------------------------
 
 TAU = 2 * math.pi
-DURATA = 5.0             # secondi, calcolata in main()
-RIPOSO = {}              # orientamento a riposo di ogni osso e suo padre, letto in main()
+DURATA = 5.0             # seconds, computed in main()
+RIPOSO = {}              # rest orientation of each bone and its parent, read in main()
 
 
 def onda(fase, ritardo=0.0):
-    """Sinusoide del ciclo: 1 a fase 0, -1 a metà."""
+    """Cycle sine wave: 1 at phase 0, -1 halfway."""
     return math.cos(TAU * (fase - ritardo))
 
 
@@ -79,25 +79,25 @@ def liscio(x):
 
 
 def campana(x, a, b):
-    """0 fuori da [a, b], sale e scende morbida dentro."""
+    """0 outside [a, b], rises and falls smoothly inside."""
     if x <= a or x >= b:
         return 0.0
     return math.sin(math.pi * (x - a) / (b - a)) ** 2
 
 
 def rumore(t, seme):
-    """Movimento lento e irregolare (somma di onde che non si ripetono insieme)."""
+    """Slow, irregular movement (sum of waves that don't repeat together)."""
     return (0.55 * math.sin(TAU * t / 6.7 + seme) + 0.3 * math.sin(TAU * t / 3.1 + 2.1 * seme)
             + 0.15 * math.sin(TAU * t / 1.7 + 3.7 * seme))
 
 
 def zampa(fase, v=1.0):
-    """Angoli principali di una zampa (gradi). Fase 0 = il piede tocca terra davanti.
-    v = velocità: da fermo il tallone non si alza (tutti e due i piedi ben piantati)."""
+    """Main angles of a leg (degrees). Phase 0 = the foot touches the ground in front.
+    v = speed: when standing still the heel doesn't lift (both feet firmly planted)."""
     f = fase % 1.0
-    if f < 0.6:                       # appoggio: la coscia va indietro lentamente
+    if f < 0.6:                       # stance: the thigh moves back slowly
         coscia = -24 + 46 * (f / 0.6)
-    else:                             # volo: torna avanti veloce
+    else:                             # swing: comes forward quickly
         coscia = 22 - 46 * liscio((f - 0.6) / 0.4)
     coscia *= FALCATA
     volo = math.sin(math.pi * (f - 0.6) / 0.4) if f >= 0.6 else 0.0
@@ -110,23 +110,23 @@ def zampa(fase, v=1.0):
 
 
 def artigli_piede(fase, presa, v=1.0):
-    """Dita del piede come in una gallina. Restituisce:
-    piatto  0..1: quanto le dita restano appoggiate al terreno (compensano la gamba)
-    pieghe  (prossimale, media, distale) in gradi, +X = si arricciano verso il basso
-    ventaglio in gradi (+ = si aprono)
-    alluce  (base, punta)"""
+    """Foot toes like a chicken's. Returns:
+    piatto  0..1: how much the toes stay flat on the ground (compensating for the leg)
+    pieghe  (proximal, middle, distal) in degrees, +X = curl downwards
+    ventaglio in degrees (+ = fan out)
+    alluce  (base, tip)"""
     f = fase % 1.0
-    # a terra (0..0.6) le dita restano piatte; si staccano per ultime, dopo il tallone
+    # on the ground (0..0.6) the toes stay flat; they lift off last, after the heel
     piatto = 1.0 - liscio((f - 0.6) / 0.07)
-    piatto = max(piatto, liscio((f - 0.86) / 0.12))          # prima di atterrare si rimettono parallele al suolo
-    # presa: durante l'appoggio gli artigli (falange distale) affondano nel terreno
+    piatto = max(piatto, liscio((f - 0.86) / 0.12))          # before landing they go back parallel to the ground
+    # grip: during stance the claws (distal phalanx) dig into the ground
     presa_k = presa * liscio((f - 0.03) / 0.08) * (1 - liscio((f - 0.5) / 0.1))
-    # spinta: un ultimo colpo d'artiglio prima di staccarsi
+    # push: one last claw stroke before lifting off
     spinta = campana(f, 0.5, 0.66) * v
-    # volo: si arricciano una falange dopo l'altra, poi si stendono
+    # swing: they curl one phalanx after another, then straighten
     arriccia = campana(f, 0.6, 0.92)
     arriccia_tardi = campana(f, 0.63, 0.95)
-    # atterraggio: si allungano e si aprono a ventaglio
+    # landing: they stretch out and fan open
     allunga = campana(f, 0.84, 1.02) + campana(f, -0.02, 0.06)
     pieghe = (
         32 * arriccia - 8 * allunga,
@@ -139,35 +139,35 @@ def artigli_piede(fase, presa, v=1.0):
 
 
 def sosta(s):
-    """Cosa fa da fermo, s = secondi dall'inizio della sosta (fuori sosta tutto 0)."""
+    """What it does while standing still, s = seconds since the start of the stop (outside the stop all 0)."""
     if s is None or s < -0.5 or s > SOSTA_SECONDI + 1.0:
         return None
     a = {}
-    # si guarda a sinistra, poi a destra alzando un po' il muso
+    # looks left, then right, raising the snout a bit
     a["gira"] = 28 * campana(s, 0.3, 2.4) - 30 * campana(s, 2.0, 4.0)
     a["alza"] = 7 * campana(s, 2.0, 4.0)
-    # annusa: piccoli scatti del muso verso l'alto, narici (bocca appena aperta)
+    # sniffs: small upward jerks of the snout, nostrils (mouth slightly open)
     annusa = campana(s, 2.3, 3.7)
     a["alza"] += 2.5 * math.sin(TAU * s * 5) * annusa
     a["bocca"] = 3 * annusa * max(0.0, math.sin(TAU * s * 5))
-    # prende fiato e si abbassa (anticipo)
+    # takes a breath and crouches (anticipation)
     a["fiato"] = campana(s, 3.7, 4.8)
     a["chino"] = campana(s, 3.9, 4.75)
-    # ruggito
+    # roar
     rug = liscio((s - 4.55) / 0.35) * (1 - liscio((s - 6.3) / 0.6))
     a["ruggito"] = rug
     a["bocca"] += 52 * rug
     a["tremito"] = rug * math.sin(TAU * s * 9)
-    # scuote la testa e si rilassa
+    # shakes its head and relaxes
     a["scuote"] = campana(s, 6.7, 7.6) * math.sin(TAU * s * 3)
     return a
 
 
 def posa(P, t, dettagli=True, v=1.0, s=None):
-    """Rotazioni (gradi), scale e spostamenti. P = cicli di passi fatti
-    (anche frazionari), t = secondi, v = velocità 0..1, s = secondi di sosta."""
+    """Rotations (degrees), scales and offsets. P = step cycles done
+    (fractional too), t = seconds, v = speed 0..1, s = seconds of stop."""
     fase = P % 1.0
-    k = t   # (compatibilità)
+    k = t   # (compatibility)
     fermo = 1.0 - v
     az = sosta(s) if dettagli else None
     rot, scale = {}, {}
@@ -176,23 +176,23 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
         a = rot.get(osso, (0.0, 0.0, 0.0))
         rot[osso] = (a[0] + x, a[1] + y, a[2] + z)
 
-    giu = (1 - onda(fase * 2, 0.08)) / 2          # 0..1, il bacino scende a ogni appoggio
+    giu = (1 - onda(fase * 2, 0.08)) / 2          # 0..1, the pelvis drops at each footfall
     bacino_x = -2 * giu
 
-    # ---- zampe e dita dei piedi
-    da_appiattire = []   # dita che a terra restano piatte: si calcolano alla fine
+    # ---- legs and toes
+    da_appiattire = []   # toes that stay flat on the ground: computed at the end
     for lato, sfasa, segno in (("L", 0.0, 1.0), ("R", 0.5, -1.0)):
         f = fase + sfasa
         coscia, stinco, metatarso, volo, spinta = zampa(f, v)
-        # da fermo la zampa dietro si accorcia un po' e appoggia tutto il piede
+        # when standing still the back leg shortens a bit and puts the whole foot down
         dietro = fermo * liscio(1 - abs((f % 1.0) - 0.55) / 0.25)
         coscia += -12 * dietro
         metatarso += 10 * dietro
-        metti("Coscia." + lato, x=coscia, z=-segno * 2 * volo)   # in volo la zampa passa un po' all'esterno
+        metti("Coscia." + lato, x=coscia, z=-segno * 2 * volo)   # during swing the leg passes slightly outwards
         metti("Stinco." + lato, x=stinco)
         metti("Metatarso." + lato, x=metatarso)
         piatto, pieghe, ventaglio, alluce = artigli_piede(f, PRESA if dettagli else 0.0, v)
-        if not dettagli:                       # per misurare l'appoggio: solo dita piatte
+        if not dettagli:                       # to measure the stance: flat toes only
             pieghe, ventaglio, alluce = (0.0, 0.0, 0.0), 0.0, (0.0, 0.0)
         for n, apri, quanto in ((3, 0.0, 1.0), (2, segno, 0.92), (4, -segno, 0.92)):
             da_appiattire.append((f"Dito.{n}.{lato}", piatto, pieghe[0] * quanto, apri * ventaglio))
@@ -201,38 +201,38 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
         metti(f"Dito.1.{lato}", x=alluce[0])
         metti(f"Dito.1.2.{lato}", x=alluce[1])
 
-        # braccine e artigli delle mani
+        # little arms and hand claws
         metti("Braccio." + lato, x=-6 * onda(f), z=-segno * 2 * onda(f, 0.2))
         metti("Avambraccio." + lato, x=-12 - 4 * onda(f, 0.1))
         contrazione = max(0.0, rumore(t, 1.3 if lato == "L" else 2.9)) ** 2
-        if az:                                  # nel ruggito: braccine avanti e artigli stretti
+        if az:                                  # during the roar: little arms forward and claws clenched
             contrazione = max(contrazione, az["ruggito"])
             metti("Braccio." + lato, x=-10 * az["ruggito"] - 4 * az["chino"])
         metti("Mano." + lato, x=4 * onda(f, 0.15))
         metti("DitoMano.1." + lato, x=10 + 30 * contrazione + 3 * onda(f, 0.2))
         metti("DitoMano.2." + lato, x=12 + 34 * contrazione + 3 * onda(f, 0.25))
 
-    # ---- bacino: scende a ogni appoggio, rolla e ruota verso la zampa a terra
-    peso = onda(fase, 0.25)                       # + quando il peso è sulla sinistra
+    # ---- pelvis: drops at each footfall, rolls and turns towards the planted leg
+    peso = onda(fase, 0.25)                       # + when the weight is on the left
     metti("Bacino", x=bacino_x, y=3.5 * peso, z=4.5 * onda(fase))
     quota = -0.025 * giu * FALCATA
-    laterale = 0.012 * peso * FALCATA             # il bacino si sposta sopra la zampa d'appoggio
+    laterale = 0.012 * peso * FALCATA             # the pelvis shifts over the supporting leg
 
-    # ---- respiro (ritmo suo)
-    r = (1 - math.cos(TAU * t / RESPIRO_SECONDI)) / 2    # 0 = vuoto, 1 = pieno
-    r *= 1 + 0.5 * fermo                                 # da fermo respira più a fondo
-    if az:                                               # grande respiro prima del ruggito
+    # ---- breathing (its own rhythm)
+    r = (1 - math.cos(TAU * t / RESPIRO_SECONDI)) / 2    # 0 = empty, 1 = full
+    r *= 1 + 0.5 * fermo                                 # breathes deeper when standing still
+    if az:                                               # big breath before the roar
         r = r * (1 - az["fiato"]) + 1.6 * az["fiato"] + 1.2 * az["ruggito"]
     gonfio = 0.035 * RESPIRO * r if dettagli else 0.0
 
-    # ---- schiena: onda a S che sale verso il collo, più il respiro
+    # ---- back: S-shaped wave rising towards the neck, plus breathing
     for i, osso in enumerate(("Colonna.1", "Colonna.2", "Colonna.3")):
         rit = 0.07 * (i + 1)
         metti(osso,
               x=0.9 * giu * (1 - 0.3 * i) - 1.2 * onda(fase * 2, 0.1 + rit) * 0.5 - 1.0 * r * RESPIRO * (i == 2),
               y=-1.3 * peso + 0.6 * onda(fase, rit + 0.1),
-              z=-(1.6 + 0.4 * i) * onda(fase, rit) * (-1 if i == 1 else 1))   # S: le vertebre centrali in controfase
-    # torace che si gonfia (scala sui lati), compensato sulle ossa sopra
+              z=-(1.6 + 0.4 * i) * onda(fase, rit) * (-1 if i == 1 else 1))   # S: the middle vertebrae in antiphase
+    # chest inflating (scale on the sides), compensated on the bones above
     s1 = 1 + 0.4 * gonfio
     s2 = (1 + gonfio) / s1
     s3 = 1 / (1 + gonfio)
@@ -240,7 +240,7 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
     scale["Colonna.2"] = (s2, 1.0, s2)
     scale["Colonna.3"] = (s3, 1.0, s3)
 
-    # ---- testa: stabilizzata, più sguardo che vaga
+    # ---- head: stabilised, plus a wandering gaze
     gira = SGUARDO * (14 * rumore(t, 0.7)) if dettagli else 0.0
     alza = SGUARDO * (5 * rumore(t, 2.2)) if dettagli else 0.0
     chino = rug = trem = scuote = 0.0
@@ -249,7 +249,7 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
         gira = gira * max(0.0, quieto) + az["gira"]
         alza = alza * max(0.0, quieto) + az["alza"]
         chino, rug, trem, scuote = az["chino"], az["ruggito"], az["tremito"], az["scuote"]
-    # anticipo: collo e petto giù; ruggito: muso in alto e avanti, testa che trema
+    # anticipation: neck and chest down; roar: snout up and forward, head shaking
     for osso, cx in (("Colonna.3", 3 * chino - 2 * rug), ("Collo.1", 6 * chino + 5 * rug),
                      ("Collo.2", 4 * chino), ("Collo.3", -6 * rug)):
         metti(osso, x=cx)
@@ -260,24 +260,24 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
     metti("Collo.3", x=-1.0 * giu + 0.3 * alza, z=-0.8 * onda(fase, 0.2) + 0.25 * gira)
     metti("Testa", x=-2.0 * giu - 0.7 * r + 0.7 * alza, y=0.08 * gira, z=0.6 * onda(fase, 0.3) + 0.3 * gira)
 
-    # ---- bocca: socchiusa a ogni espirazione, ogni tanto uno sbuffo
+    # ---- mouth: slightly open on each exhale, a snort now and then
     espira = campana((t / RESPIRO_SECONDI) % 1.0, 0.5, 1.0)
     bocca = 4 * espira if dettagli else 0.0
     if az:
         bocca = bocca * (1 - az["ruggito"]) + az["bocca"] + 2.5 * trem
     if dettagli and SBUFFI and not az and fermo < 0.5:
-        ogni = 3 * RESPIRO_SECONDI                 # poi uno ogni 3 respiri
-        inizio = 0.55 * DURATA - 0.6 * RESPIRO_SECONDI   # il primo cade a metà animazione
+        ogni = 3 * RESPIRO_SECONDI                 # then one every 3 breaths
+        inizio = 0.55 * DURATA - 0.6 * RESPIRO_SECONDI   # the first one falls halfway through the animation
         u = ((t - inizio) % ogni) / RESPIRO_SECONDI + 1.5 if t >= inizio else 0.0
-        if 1.5 < u < 2.4:                          # apre lentamente...
+        if 1.5 < u < 2.4:                          # opens slowly...
             bocca += 26 * liscio((u - 1.5) / 0.6)
-            bocca += 3 * math.sin(TAU * u * 4) * (u < 2.1)   # tremito del labbro
-            if u > 2.1:                            # ...e richiude di scatto
+            bocca += 3 * math.sin(TAU * u * 4) * (u < 2.1)   # lip tremor
+            if u > 2.1:                            # ...and snaps shut
                 bocca *= 1 - liscio((u - 2.1) / 0.3)
     metti("Mascella", x=BOCCA_CHIUSA + bocca)
     metti("Lingua", x=-0.3 * bocca)
 
-    # ---- coda: contrappeso, onda che cresce verso la punta, frustata finale
+    # ---- tail: counterweight, wave growing towards the tip, final whip
     for i in range(1, 10):
         rit = 0.055 * i
         frusta = 1 + 0.6 * max(0, i - 6)
@@ -285,10 +285,10 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
               x=-1.2 * onda(fase * 2, 0.1 + rit) + 0.4 + 0.5 * rumore(t, 4.4 + i * 0.1),
               y=0.6 * onda(fase, rit + 0.1),
               z=-(1.5 + 0.35 * i) * onda(fase, rit) * frusta * 0.8 - 0.15 * i * rumore(t, 5.1))
-        if az:                                  # coda alzata e tesa nel ruggito, poi un colpo
+        if az:                                  # tail raised and stiff during the roar, then a flick
             metti(f"Coda.{i}", x=1.6 * rug - 0.6 * chino, z=0.25 * i * trem + 0.4 * i * scuote)
-    # ---- dita appoggiate: orientamento vero della catena bacino-coscia-stinco-metatarso,
-    #      così a terra il dito resta piatto qualunque cosa faccia la zampa sopra
+    # ---- planted toes: real orientation of the pelvis-thigh-shin-metatarsus chain,
+    #      so on the ground the toe stays flat whatever the leg above does
     memo = {}
 
     def orient(nome):
@@ -308,8 +308,8 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
         if nome not in RIPOSO:
             continue
         riposo, padre = RIPOSO[nome]
-        segue = orient(padre) @ RIPOSO[padre][0].inverted() @ riposo   # il dito se non fa niente
-        q_piatto = (segue.inverted() @ riposo).to_quaternion()         # rotazione che lo rimette piatto
+        segue = orient(padre) @ RIPOSO[padre][0].inverted() @ riposo   # the toe if it does nothing
+        q_piatto = (segue.inverted() @ riposo).to_quaternion()         # rotation that makes it flat again
         q = Quaternion().slerp(q_piatto, piatto)
         q = q @ Euler((math.radians(piega), 0.0, math.radians(apri)), 'XYZ').to_quaternion()
         e = q.to_euler('XYZ')
@@ -318,14 +318,14 @@ def posa(P, t, dettagli=True, v=1.0, s=None):
     return rot, scale, quota, laterale
 
 
-# ------------------------------------------------------------- zampe rifatte
-# Le ossa delle dita vengono ricavate dalla forma vera del piede: gli artigli
-# (pezzi separati del modello) danno la punta di ogni dito, l'asse del dito
-# viene misurato sulla pelle. I pesi delle dita li calcolo dito per dito,
-# senza che un dito tiri la pelle di quello accanto.
+# ------------------------------------------------------------- rebuilt legs
+# The toe bones are derived from the real shape of the foot: the claws
+# (separate pieces of the model) give the tip of each toe, the toe axis
+# is measured on the skin. I compute the toe weights toe by toe,
+# without one toe pulling the skin of the one next to it.
 VERSIONE_ZAMPE = 2
-GIUNTI = {2: (0.40, 0.72), 3: (0.42, 0.74), 4: (0.40, 0.72)}   # dove si piega ogni dito (frazione)
-INIZIO_DITO = {2: 0.22, 3: 0.10, 4: 0.22}   # dove il dito si stacca dal piede (frazione dal metatarso)
+GIUNTI = {2: (0.40, 0.72), 3: (0.42, 0.74), 4: (0.40, 0.72)}   # where each toe bends (fraction)
+INIZIO_DITO = {2: 0.22, 3: 0.10, 4: 0.22}   # where the toe leaves the foot (fraction from the metatarsus)
 
 
 def _isole(me):
@@ -353,8 +353,8 @@ def _isole(me):
 
 
 def _vicino(p, catena):
-    """Distanza da una catena di punti e posizione lungo la catena (in metri,
-    negativa se il punto sta dietro l'inizio)."""
+    """Distance from a chain of points and position along the chain (in metres,
+    negative if the point is behind the start)."""
     migliore, lung = (9e9, 0.0), 0.0
     for i in range(len(catena) - 1):
         a, b = catena[i], catena[i + 1]
@@ -371,8 +371,8 @@ def _vicino(p, catena):
 
 
 def rifai_zampe(rig):
-    """Ricostruisce le ossa delle dita dei piedi sulla forma vera del modello e
-    ripulisce i pesi di zampe e cosce. Lo fa una volta sola."""
+    """Rebuilds the toe bones on the real shape of the model and
+    cleans up the leg and thigh weights. It does this only once."""
     if rig.get("zampe_versione", 0) >= VERSIONE_ZAMPE:
         return False
     pelle = max((o for o in rig.children if o.type == 'MESH'), key=lambda o: len(o.data.vertices), default=None)
@@ -385,9 +385,9 @@ def rifai_zampe(rig):
     piccole = [c for c in isole if 20 < len(c) < 400]
     centri = [sum((P[i] for i in c), Vector()) / len(c) for c in piccole]
     ossa = rig.data.bones
-    nuove = {}      # nome -> (testa, coda, padre, attaccato)
-    catene = {}     # (lato, dito) -> (punti, nomi)
-    artigli = {}    # (lato, dito) -> indici dei vertici
+    nuove = {}      # name -> (head, tail, parent, connected)
+    catene = {}     # (side, toe) -> (points, names)
+    artigli = {}    # (side, toe) -> vertex indices
 
     for lato in "LR":
         meta = ossa.get(f"Metatarso.{lato}")
@@ -418,7 +418,7 @@ def rifai_zampe(rig):
                 h = A.lerp(base_artiglio, INIZIO_DITO[dito])
                 g1, g2 = GIUNTI[dito]
                 punti = [h, h.lerp(base_artiglio, g1), h.lerp(base_artiglio, g2), base_artiglio]
-                # porta ogni giunto al centro della carne del dito (non sulla linea dritta)
+                # move each joint to the centre of the toe's flesh (not on the straight line)
                 asse = base_artiglio - h
                 corretti = [punti[0]]
                 for q in punti[1:-1]:
@@ -440,7 +440,7 @@ def rifai_zampe(rig):
     if not catene:
         return False
 
-    # ---- ossa: via quelle vecchie, dentro quelle nuove
+    # ---- bones: out with the old ones, in with the new ones
     prima = bpy.context.view_layer.objects.active
     if bpy.context.object is not None and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
@@ -450,10 +450,10 @@ def rifai_zampe(rig):
     for b in list(eb):
         if re.fullmatch(r"Dito\.\d(\.\d)?\.[LR]", b.name):
             eb.remove(b)
-    for nome, (h, t, padre, att) in nuove.items():     # in ordine: il padre esiste già
+    for nome, (h, t, padre, att) in nuove.items():     # in order: the parent already exists
         b = eb.new(nome)
         b.head, b.tail = h, t
-        b.align_roll(Vector((0, 0, -1)))   # asse X di lato: +X arriccia il dito verso il basso
+        b.align_roll(Vector((0, 0, -1)))   # X axis sideways: +X curls the toe downwards
         b.parent = eb[padre]
         b.use_connect = att
         b.use_deform = True
@@ -461,7 +461,7 @@ def rifai_zampe(rig):
     for nome in nuove:
         rig.pose.bones[nome].rotation_mode = 'XYZ'
 
-    # ---- pesi del piede: quanto ogni punto appartiene al piede (metatarso + dita vecchie)
+    # ---- foot weights: how much each point belongs to the foot (metatarsus + old toes)
     gruppi = pelle.vertex_groups
     nome_di = {g.index: g.name for g in gruppi}
     quota = {"L": {}, "R": {}}
@@ -521,14 +521,14 @@ def rifai_zampe(rig):
             for nome, w in nuovi.items():
                 if w * quota_piede > 1e-4:
                     gruppi[nome].add([i], w * quota_piede, 'REPLACE')
-    # gli artigli seguono rigidi l'ultima falange del loro dito
+    # the claws rigidly follow the last phalanx of their toe
     for k, comp in artigli.items():
         ultima = catene[k][1][-1]
         for g in gruppi:
             g.remove(comp)
         gruppi[ultima].add(comp, 1.0, 'REPLACE')
 
-    # ---- cosce: la pelle della schiena, del petto e dell'altro lato non segue la zampa
+    # ---- thighs: the skin of the back, chest and other side doesn't follow the leg
     g_bacino = gruppi.get("Bacino")
     for lato, s in (("L", 1), ("R", -1)):
         g = gruppi.get(f"Coscia.{lato}")
@@ -563,22 +563,22 @@ def main():
     fps = scena.render.fps / scena.render.fps_base
     rig = bpy.data.objects.get(NOME_RIG)
     if rig is None or rig.type != 'ARMATURE':
-        raise RuntimeError(f"Non trovo lo scheletro {NOME_RIG}")
+        raise RuntimeError(f"Can't find the rig {NOME_RIG}")
 
     if rifai_zampe(rig):
-        print("Zampe rifatte: ossa delle dita misurate sul modello, pesi di dita e cosce ripuliti")
+        print("Legs rebuilt: toe bones measured on the model, toe and thigh weights cleaned up")
 
     RIPOSO.clear()
     for b in rig.data.bones:
         RIPOSO[b.name] = (b.matrix_local.to_3x3(), b.parent.name if b.parent else None)
 
-    m = rig.pose.bones.get("Mascella")       # la mascella deve poter salire per chiudersi
+    m = rig.pose.bones.get("Mascella")       # the jaw must be able to go up to close
     if m:
         for c in m.constraints:
             if c.type == 'LIMIT_ROTATION':
                 c.min_x = min(c.min_x, math.radians(BOCCA_CHIUSA - 5))
 
-    if rig.animation_data is None:           # nuova action, quella vecchia resta salvata
+    if rig.animation_data is None:           # new action, the old one stays saved
         rig.animation_data_create()
     if rig.animation_data.action is not None:
         rig.animation_data.action.use_fake_user = True
@@ -590,19 +590,19 @@ def main():
         pb.location = (0, 0, 0)
         pb.scale = (1, 1, 1)
 
-    def asse_locale(pb, v):                  # una direzione del mondo nello spazio dell'osso
+    def asse_locale(pb, v):                  # a world direction in the bone's space
         return pb.bone.matrix_local.to_3x3().inverted() @ Vector(v)
     bacino = rig.pose.bones["Bacino"]
     radice = rig.pose.bones["Radice"]
     scala = rig.matrix_world.to_scale().z or 1.0
     C = FOTOGRAMMI_CICLO
-    # linea del tempo: per ogni fotogramma (cicli fatti P, velocità v, secondi di sosta s)
+    # timeline: for each frame (cycles done P, speed v, seconds of stop s)
     tempi = []
     if STORIA:
         for k in range(PASSI_PRIMA * C):
             tempi.append((k / C, 1.0, None))
         P0 = PASSI_PRIMA
-        T2 = round(2 * 1.05 * C)               # rallenta: si ferma con i due piedi a terra
+        T2 = round(2 * 1.05 * C)               # slows down: stops with both feet on the ground
         T3 = round(SOSTA_SECONDI * fps)
         for j in range(T2):
             u = j / T2
@@ -610,7 +610,7 @@ def main():
         P1 = P0 + 1.05
         for j in range(T3):
             tempi.append((P1, 0.0, j / fps))
-        T4 = round(2 * 0.95 * C)               # riparte
+        T4 = round(2 * 0.95 * C)               # sets off again
         for j in range(T4):
             u = j / T4
             tempi.append((P1 + 0.95 * u * u, u, (T3 + j) / fps))
@@ -646,17 +646,17 @@ def main():
             bacino.location = asse_locale(bacino, (0, 0, 1)) * (quota / scala)
             bacino.keyframe_insert("location", frame=frame, group="Bacino")
 
-    # 1) sul posto e senza artigli che affondano: serve per misurare l'appoggio vero
-    chiavi(dettagli=False)   # (usa solo il primo ciclo per le misure)
+    # 1) in place and without claws digging in: needed to measure the real stance
+    chiavi(dettagli=False)   # (only uses the first cycle for the measurements)
 
-    # 2) misura sul modello: quanto il piede sta sopra il pavimento e quanto va
-    #    indietro mentre è appoggiato (così il piede non scivola e non galleggia)
+    # 2) measure on the model: how far the foot is above the floor and how far it goes
+    #    back while planted (so the foot neither slides nor floats)
     pelle = max((o for o in rig.children if o.type == 'MESH'), key=lambda o: len(o.data.vertices), default=None)
     alzo = [0.0] * FOTOGRAMMI_CICLO
     falcata = 0.0
     if pelle is not None:
         piede_y = {}
-        polpastrello = None   # sempre lo stesso punto sotto il piede sinistro
+        polpastrello = None   # always the same point under the left foot
         inizio_m, fine_m = int(0.1 * FOTOGRAMMI_CICLO), int(0.5 * FOTOGRAMMI_CICLO)
         for k in range(FOTOGRAMMI_CICLO):
             scena.frame_set(INIZIO + k)
@@ -670,13 +670,13 @@ def main():
             if k in (inizio_m, fine_m):
                 piede_y[k] = punti[polpastrello].y
             ev.to_mesh_clear()
-        # in quel tratto il piede è a terra: il corpo deve avanzare quanto il piede va indietro
+        # in that stretch the foot is on the ground: the body must advance as much as the foot goes back
         falcata = (piede_y[fine_m] - piede_y[inizio_m]) / ((fine_m - inizio_m) / FOTOGRAMMI_CICLO)
 
-    # 3) ora tutti i dettagli (sovrascrivono le chiavi di prova), altezza giusta e avanzamento
+    # 3) now all the details (they overwrite the test keys), correct height and forward motion
     chiavi(dettagli=True)
     partenza = rig.location.copy()
-    avanti = Vector((0, -1, 0))   # il T-rex guarda verso -Y
+    avanti = Vector((0, -1, 0))   # the T-rex faces -Y
     for k in range(totale + 1):
         frame = INIZIO + k
         P, v, s = tempi[k]
@@ -692,8 +692,8 @@ def main():
     scena.frame_start = INIZIO
     scena.frame_end = INIZIO + totale
     scena.frame_set(INIZIO)
-    print(f"Camminata creata: {'storia con ruggito' if STORIA else f'{PASSI} cicli'}, "
-          f"fotogrammi {INIZIO}-{INIZIO + totale} ({totale / fps:.1f} s), {falcata:.2f} m per ciclo")
+    print(f"Walk created: {'story with roar' if STORIA else f'{PASSI} cycles'}, "
+          f"frames {INIZIO}-{INIZIO + totale} ({totale / fps:.1f} s), {falcata:.2f} m per cycle")
 
 
 main()

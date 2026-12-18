@@ -1,18 +1,18 @@
-# Usa il panorama 360° fatto con l'app "Foto 360" come luce e riflessi della scena.
+# Uses the 360° panorama taken with the "Foto 360" app as the scene's lighting and reflections.
 #
-# Uso: manda il panorama al Mac con AirDrop (finisce in Download), poi in Blender:
-# scheda Scripting -> apri questo file -> Run Script.
-# Senza PERCORSO prende il panorama più recente in Download.
+# Use: send the panorama to the Mac with AirDrop (it lands in Downloads), then in Blender:
+# Scripting tab -> open this file -> Run Script.
+# Without PERCORSO it takes the most recent panorama in Downloads.
 
 import bpy
 import glob
 import math
 import os
 
-PERCORSO = ""          # lascia vuoto per il più recente in ~/Downloads, oppure il percorso del .jpg
-FORZA = 1.0            # quanta luce dà il panorama
-ROTAZIONE = 0.0        # gradi: gira il panorama finché la finestra sta dalla parte giusta
-SFONDO_VISIBILE = True # False: il panorama illumina ma non si vede dietro al T-rex
+PERCORSO = ""          # leave empty for the most recent one in ~/Downloads, or the path to the .jpg
+FORZA = 1.0            # how much light the panorama gives
+ROTAZIONE = 0.0        # degrees: rotate the panorama until the window is on the right side
+SFONDO_VISIBILE = True # False: the panorama lights the scene but isn't visible behind the T-rex
 
 
 def trova():
@@ -20,7 +20,7 @@ def trova():
         return os.path.expanduser(PERCORSO)
     file = glob.glob(os.path.expanduser("~/Downloads/Panorama360_*.jpg"))
     if not file:
-        raise RuntimeError("Non trovo nessun Panorama360_*.jpg in Download: mandalo con AirDrop o scrivi PERCORSO.")
+        raise RuntimeError("Can't find any Panorama360_*.jpg in Downloads: send it with AirDrop or set PERCORSO.")
     return max(file, key=os.path.getmtime)
 
 
@@ -54,7 +54,7 @@ def main():
     sfondo.inputs["Strength"].default_value = FORZA
     L.new(sfondo.outputs["Background"], uscita.inputs["Surface"])
     scena.render.film_transparent = not SFONDO_VISIBILE
-    print("Luce 360 dal panorama", os.path.basename(percorso))
+    print("360 lighting from panorama", os.path.basename(percorso))
 
 
 main()

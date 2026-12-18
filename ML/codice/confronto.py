@@ -1,5 +1,5 @@
-"""Confronta le reti della prima versione (modelli/v1) con quelle nuove, sullo STESSO test
-(foto mai viste, id multiplo di 10). Scrive modelli/confronto.json."""
+"""Compares the first-version networks (modelli/v1) with the new ones on the SAME test set
+(never-seen photos, id a multiple of 10). Writes modelli/confronto.json."""
 import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import json
@@ -14,7 +14,7 @@ M = corpo.MODELLI
 def main():
     ris = {}
     corpo.valuta(pesi=M / "v1" / "corpo_23punti.pt", uscita="v1/corpo_nuovo_test.json")
-    # la prima rete mani lavorava a 160 px: la valuto in un processo a parte, cosi' anche i worker la vedono a 160
+    # the first hand network worked at 160 px: I evaluate it in a separate process, so the workers also see 160
     import os, subprocess
     subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "mani.py"), "valuta",
                     "--pesi", str(M / "v1" / "mani_21punti.pt"), "--uscita", "v1/mani_nuovo_test.json"],

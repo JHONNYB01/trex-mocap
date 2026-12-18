@@ -21,6 +21,6 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSCameraUsageDescription</key>
-	<string>La webcam serve per seguire i movimenti del tuo corpo e animare il T-rex.</string>
+	<string>The webcam is used to follow your body movements and animate the T-rex.</string>
 </dict>
 </plist>

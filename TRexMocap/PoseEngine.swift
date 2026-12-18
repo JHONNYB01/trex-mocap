@@ -4,8 +4,8 @@ import Vision
 import QuartzCore
 import simd
 
-/// Riceve i fotogrammi della webcam, chiede a Vision dove sono corpo e viso,
-/// e restituisce i punti 3D, i punti 2D da disegnare e i dati del viso.
+/// Receives the webcam frames, asks Vision where the body and face are,
+/// and returns the 3D points, the 2D points to draw and the face data.
 final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     typealias J = VNHumanBodyPose3DObservation.JointName
 
@@ -18,12 +18,12 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         ("rightHip", .rightHip), ("rightKnee", .rightKnee), ("rightAnkle", .rightAnkle),
     ]
 
-    /// Chiamata (sulla coda video) a ogni fotogramma analizzato.
+    /// Called (on the video queue) for every analysed frame.
     var onResult: ((BodySample?, [String: CGPoint], CGSize, CVPixelBuffer) -> Void)?
 
-    /// false = solo il corpo (camera laterale): niente viso e mani, più veloce
+    /// false = body only (side camera): no face or hands, faster
     let full: Bool
-    /// true = corpo e dita dalle NOSTRE reti (NostroMotore) invece che da Apple Vision
+    /// true = body and fingers from OUR networks (NostroMotore) instead of Apple Vision
     var usaNostro = false
     let nostro = NostroMotore()
     init(full: Bool = true) { self.full = full; super.init() }
@@ -37,7 +37,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }()
 
     typealias HJ = VNHumanHandPoseObservation.JointName
-    /// dita dalla base alla punta (la prima è attaccata al polso)
+    /// fingers from base to tip (the first joint is attached to the wrist)
     static let fingers: [(String, [HJ])] = [
         ("pollice", [.thumbCMC, .thumbMP, .thumbIP, .thumbTip]),
         ("indice", [.indexMCP, .indexPIP, .indexDIP, .indexTip]),
@@ -53,7 +53,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let handler = VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .up, options: [:])
         if usaNostro && full && nostro.pronto {
             var (sample, points) = nostro.analizza(pixels, tempo: CACurrentMediaTime())
-            // se manca la nostra rete del viso, la bocca la misura Apple Vision
+            // if our face network is missing, Apple Vision measures the mouth
             if sample != nil, !nostro.haViso, (try? handler.perform([faceRequest])) != nil {
                 leggiBocca(into: &sample!, points: &points, size: size)
             }
@@ -80,12 +80,12 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 sample.j[name] = SIMD3<Float>(c.x, c.y, c.z)
             }
             if let ip = try? body.pointInImage(joint) {
-                // Vision: origine in basso a sinistra -> la portiamo in alto a sinistra
+                // Vision: origin at bottom left -> move it to top left
                 points2D[name] = CGPoint(x: ip.x, y: 1 - ip.y)
             }
         }
         if let r = points2D["root"] { sample.rootImageX = Float(r.x) }
-        // dove sta la camera rispetto al corpo: serve per sapere quale direzione vede male (la profondità)
+        // where the camera is relative to the body: tells us which direction it sees poorly (depth)
         let cam = body.cameraOriginMatrix.columns.3
         let toBody = -SIMD3<Float>(cam.x, cam.y, cam.z)
         if simd_length(toBody) > 0.1 { sample.camDir = simd_normalize(toBody) }
@@ -100,7 +100,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     private func leggiBocca(into sample: inout BodySample, points points2D: inout [String: CGPoint], size: CGSize) {
-        // il viso più grande è il tuo
+        // the biggest face is yours
         if let face = faceRequest.results?.max(by: {
             $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height
         }) {
@@ -110,8 +110,8 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                     points2D["bocca.\(i)"] = CGPoint(x: q.x / size.width, y: 1 - q.y / size.height)
                 }
             }
-            // apertura misurata al CENTRO delle labbra (gli angoli della bocca
-            // restano un po' separati anche a bocca chiusa), divisa per l'altezza del viso
+            // opening measured at the CENTRE of the lips (the corners of the mouth
+            // stay slightly apart even with the mouth closed), divided by the face height
             if let inner = face.landmarks?.innerLips?.pointsInImage(imageSize: size), inner.count >= 4 {
                 let faceH = face.boundingBox.height * size.height
                 let xs = inner.map(\.x), ys = inner.map(\.y)
@@ -119,7 +119,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 let cy = ys.reduce(0, +) / CGFloat(ys.count)
                 let w = (xs.max()! - xs.min()!)
                 let mid = inner.filter { abs($0.x - cx) < w * 0.25 }
-                let up = mid.filter { $0.y >= cy }.map(\.y)   // Vision: y verso l'alto
+                let up = mid.filter { $0.y >= cy }.map(\.y)   // Vision: y points up
                 let down = mid.filter { $0.y < cy }.map(\.y)
                 if faceH > 1, !up.isEmpty, !down.isEmpty {
                     let gap = up.reduce(0, +) / CGFloat(up.count) - down.reduce(0, +) / CGFloat(down.count)
@@ -131,7 +131,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         }
     }
 
-    /// Mani: quanto è chiusa ogni dita (0 = aperta, 1 = pugno) e punti da disegnare.
+    /// Hands: how closed each finger is (0 = open, 1 = fist) and points to draw.
     private func readHands(into sample: inout BodySample, points: inout [String: CGPoint]) {
         guard let hands = handRequest.results, !hands.isEmpty else { return }
         var used = Set<String>()
@@ -139,7 +139,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             guard let all = try? hand.recognizedPoints(.all),
                   let w = all[.wrist], w.confidence > 0.3 else { continue }
             let wrist = CGPoint(x: w.location.x, y: 1 - w.location.y)
-            // a quale braccio appartiene: il polso del corpo più vicino
+            // which arm it belongs to: the nearest body wrist
             var side = ""
             var best = CGFloat.greatestFiniteMagnitude
             for (s, name) in [("L", "leftWrist"), ("R", "rightWrist")] where !used.contains(s) {
@@ -159,7 +159,7 @@ final class PoseEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                     return CGPoint(x: p.location.x, y: 1 - p.location.y)
                 }
                 for (i, p) in pts.enumerated() { if let p { points["mano.\(side).\(fname).\(i)"] = p } }
-                // punta vicina al polso rispetto alla nocca = dito chiuso
+                // tip close to the wrist relative to the knuckle = finger closed
                 if fname != "pollice", let base = pts[0], let tip = pts[3] {
                     let palm = hypot(base.x - wrist.x, base.y - wrist.y)
                     if palm > 0.005 {

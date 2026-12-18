@@ -12,8 +12,6 @@ T-rex Mocap is a webcam motion-capture system built around three neural networks
 - **Retargeting, not copying:** your joint *angles* drive the dinosaur's bones, so its very different proportions still look right.
 - **Natural walking:** when you walk, the T-rex switches to a real dinosaur gait at your pace and walks across the floor.
 
-> The app and the Blender panel are in Italian. This guide gives the English meaning of every button you need.
-
 ---
 
 ## Contents
@@ -91,7 +89,7 @@ If you clicked "Don't Allow" by mistake: **System Settings → Privacy & Securit
 
 1. In Blender, **File → Open** → `Blender/scena/dinosauro_rig.blend`.
 2. With the mouse over the 3D view, press **`N`** to open the sidebar, then click the **T-rex** tab.
-3. Click **Collega** (*Connect*).
+3. Click **Connect**.
 
 ![Blender with the T-rex Mocap panel](docs/images/blender_panel.png)
 
@@ -99,19 +97,19 @@ The panel tells you what's happening:
 
 | Message | Meaning |
 |---|---|
-| *Collegato, ma l'app non manda niente* | Connected, but the app isn't sending anything yet: check step 5. |
-| *…/s – l'app non ti vede tutto* | Receiving, but the app can't see your whole body: step back. |
-| *…/s – ricevo i movimenti* | ✅ Receiving movements (the number is messages per second). |
+| *Connected, but the app isn't sending anything* | The app isn't sending yet: check step 5. |
+| *…/s - the app can't see your whole body* | Receiving, but you're not fully in frame: step back. |
+| *…/s - receiving movements* | ✅ All good (the number is messages per second). |
 
 ### 5. Calibrate and move
 
 In the app:
 
 1. Under **Webcam**, choose your camera.
-2. Under **Chi trova il corpo** (*Who finds the body*), choose **La nostra rete** (*our network*), the custom networks. **Apple Vision** is there for comparison.
-3. Make sure **Invia i movimenti** (*Send movements*) is on.
+2. Under **Body tracker**, choose **Our network** (the custom networks). **Apple Vision** is there for comparison.
+3. Make sure **Send movements** is on.
 4. Step back until the green skeleton covers you **from head to feet**.
-5. Click **Calibra (3 secondi)** (*Calibrate, 3 seconds*). You have 3 seconds to stand straight, arms by your sides, mouth closed, looking at the camera.
+5. Click **Calibrate (3 seconds)**. You have 3 seconds to stand straight, arms by your sides, mouth closed, looking at the camera.
 
 That's it: move, and the T-rex moves with you. Open your mouth, turn your head, lean, raise a leg, walk on the spot.
 
@@ -123,45 +121,45 @@ That's it: move, and the T-rex moves with you. Open your mouth, turn your head, 
 
 **Buttons**
 
-| Italian | English | What it does |
-|---|---|---|
-| Porta | Port | Network port the add-on listens on. Leave it at **9100**. |
-| Collega / Scollega | Connect / Disconnect | Start or stop receiving movements from the app. |
-| Registra | Record | Record the movement as keyframes, starting from the current frame. |
-| Carica registrazione | Load recording | Load a recording saved by the app (`.json`) as an animation. |
-| Rimetti in posa di riposo | Reset to rest pose | Put every bone back in its neutral position. |
-| Torna al punto di partenza | Back to start | Move the T-rex back to where it started walking. |
-
-**Quanto si muove** (*How much it moves*). Each slider scales one body part: 0 = still, 1 = as much as you, more than 1 = exaggerated.
-
-| Italian | English |
+| Button | What it does |
 |---|---|
-| Bocca chiusa / Bocca aperta (°) | Jaw angle when your mouth is closed / fully open |
-| Testa e collo | Head and neck |
-| Busto | Torso |
-| Giro del corpo | Body turn |
-| Zampe | Legs |
-| Braccine | Little arms |
-| Dita | Fingers |
-| Coda | Tail |
-| Coda che dondola | Idle tail sway |
+| **Port** | Network port the add-on listens on. Leave it at **9100**. |
+| **Connect / Disconnect** | Start or stop receiving movements from the app. |
+| **Record** | Record the movement as keyframes, starting from the current frame. |
+| **Load recording** | Load a recording saved by the app (`.json`) as an animation. |
+| **Reset to rest pose** | Put every bone back in its neutral position. |
+| **Back to start** | Move the T-rex back to where it started walking. |
 
-**Cammina sul pavimento** (*Walk on the floor*). When on, the T-rex actually moves through the scene as you walk: the supporting foot stays planted and the body travels forward.
+**How much it moves.** Each slider scales one body part: 0 = still, 1 = as much as you, more than 1 = exaggerated.
 
-- **Lunghezza del passo** (*Stride length*): how far it travels per step.
-- **Sterzata** (*Steering*): how much turning your body makes it change direction.
+| Slider | Controls |
+|---|---|
+| **Jaw closed / Jaw open (°)** | Jaw angle when your mouth is closed / fully open |
+| **Head and neck** | Head and the 3 neck bones |
+| **Torso** | The 3 spine bones |
+| **Body turn** | Pelvis rotation |
+| **Legs** | Thighs, shins and feet |
+| **Little arms** | Arms and forearms |
+| **Fingers** | Finger curl |
+| **Tail** | Tail counterweight |
+| **Idle tail sway** | A gentle tail movement even when you stand still |
 
-**Biomeccanica** (*Biomechanics*)
+**Walk on the floor.** When on, the T-rex actually moves through the scene as you walk: the supporting foot stays planted and the body travels forward.
 
-| Italian | English | What it does |
-|---|---|---|
-| Peso e fluidità | Weight and smoothness | Spring-like inertia on every bone: higher = heavier, smoother motion. |
-| Respiro | Breathing | Subtle breathing in the chest, neck and head. |
-| Camminata naturale | Natural walking | Recognises when you walk and ignores hip and shoulder sway. |
-| Passo da T-rex | T-rex step | While walking, how much the legs follow a real T-rex gait instead of copying yours. |
-| Giro: ignora sotto (°) | Turn: ignore below (°) | Small body turns below this angle are ignored, so the T-rex doesn't wobble. |
+- **Stride length:** how far it travels per step.
+- **Steering:** how much turning your body makes it change direction.
 
-**Se un movimento va al contrario** (*If a movement goes the wrong way*): tick **Inverti** (*Invert*) for head turn, head up/down or body turn.
+**Biomechanics**
+
+| Setting | What it does |
+|---|---|
+| **Weight and smoothness** | Spring-like inertia on every bone: higher = heavier, smoother motion. |
+| **Breathing** | Subtle breathing in the chest, neck and head. |
+| **Natural walking** | Recognises when you walk and ignores hip and shoulder sway. |
+| **T-rex step** | While walking, how much the legs follow a real T-rex gait instead of copying yours. |
+| **Turn: ignore below (°)** | Small body turns below this angle are ignored, so the T-rex doesn't wobble. |
+
+**If a movement goes the wrong way:** tick **Invert** for head turn, head up/down or body turn.
 
 ---
 
@@ -169,11 +167,11 @@ That's it: move, and the T-rex moves with you. Open your mouth, turn your head, 
 
 There are two ways.
 
-**A. Record live in Blender:** click **Registra** in the panel, move, then click it again (*Ferma la registrazione*, Stop recording). Every bone gets keyframes, and with *Cammina sul pavimento* on, the T-rex's position too. Press `Space` to play it back.
+**A. Record live in Blender:** click **Record** in the panel, move, then click **Stop recording**. Every bone gets keyframes, and with **Walk on the floor** on, the T-rex's position too. Press `Space` to play it back.
 
-**B. Record in the app:** click **Registra** in the app, move, then **Ferma**. The app saves two files in `~/Desktop/TRexMocap/Registrazioni/`:
+**B. Record in the app:** click **Record** in the app, move, then **Stop**. The app saves two files in `~/Desktop/TRexMocap/Registrazioni/`:
 
-- a `.json` file: in Blender, **T-rex tab → Carica registrazione**;
+- a `.json` file: in Blender, **T-rex tab → Load recording**;
 - a `.py` file: in Blender, **Scripting** workspace → open the file → **Run Script**.
 
 Option B also works without Blender running while you record.
@@ -188,7 +186,7 @@ Option B also works without Blender running while you record.
 - **Clothes** that contrast with the background. Very baggy trousers hide the knees.
 - **Hands:** from 3 m they're small, so make bigger gestures, palms towards the camera.
 - **Calibrate again** whenever you change distance or camera.
-- **iPhone as a camera:** it works via Continuity Camera. You can also add it as **Camera laterale** (*side camera*), placed at 90°, 2–3 m away, for better depth.
+- **iPhone as a camera:** it works via Continuity Camera. You can also add it as **Side camera**, placed at 90°, 2–3 m away, for better depth.
 
 ---
 
@@ -197,12 +195,12 @@ Option B also works without Blender running while you record.
 | Problem | Fix |
 |---|---|
 | The app shows a black image | Camera permission: System Settings → Privacy & Security → Camera → T-rex Mocap. |
-| Blender says *l'app non manda niente* | In the app, turn on **Invia i movimenti**. Check the port is 9100 in both. |
-| *Non trovo lo scheletro Rig_TRex* | The open file has no T-rex rig: open `Blender/scena/dinosauro_rig.blend`. |
-| *Porta occupata* (port busy) when clicking **Collega** | Another Blender is already connected on port 9100: disconnect it, or change the port in both. |
-| The T-rex turns the wrong way | Tick the matching **Inverti** box in the panel. |
-| The legs go crazy | Step back so your feet are visible, then click **Calibra** again. |
-| The T-rex wobbles while you stand still | Raise **Giro: ignora sotto** and **Peso e fluidità**. |
+| Blender says *the app isn't sending anything* | In the app, turn on **Send movements**. Check the port is 9100 in both. |
+| *Can't find the rig Rig_TRex* | The open file has no T-rex rig: open `Blender/scena/dinosauro_rig.blend`. |
+| *Port busy or invalid* when clicking **Connect** | Another Blender is already connected on port 9100: disconnect it, or change the port in both. |
+| The T-rex turns the wrong way | Tick the matching **Invert** box in the panel. |
+| The legs go crazy | Step back so your feet are visible, then click **Calibrate** again. |
+| The T-rex wobbles while you stand still | Raise **Turn: ignore below** and **Weight and smoothness**. |
 | The T-rex looks grey, without skin | Keep `dinosauro_rig.blend` next to its `textures/` folder (don't move it on its own). |
 | The panel isn't in the sidebar | The add-on isn't enabled: Edit → Preferences → Add-ons → tick **T-rex Mocap**. |
 

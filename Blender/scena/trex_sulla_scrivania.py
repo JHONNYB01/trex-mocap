@@ -1,19 +1,19 @@
-# Il T-rex che cammina sulla scrivania, sopra la tua ripresa.
+# The T-rex walking on the desk, on top of your footage.
 #
-# Uso: apri il file del T-rex in Blender, scheda Scripting, apri questo file,
-# scrivi in SFONDO la tua foto o il tuo video della scrivania e premi Run Script.
-# Lo script:
-#   1. rimpicciolisce il T-rex e lo appoggia sulla scrivania;
-#   2. crea la camminata (usa trex_camminata.py, nella stessa cartella);
-#   3. mette una camera come quella del telefono, con la tua ripresa dietro;
-#   4. aggiunge un piano invisibile che riceve solo l'ombra (Shadow Catcher);
-#   5. accende la luce: il panorama 360 più una luce dalla direzione della lampada;
-#   6. prepara il Compositor: il render finale è già il T-rex sopra la ripresa.
-# Poi: F12 per un fotogramma, Render -> Render Animation per il video.
+# Use: open the T-rex file in Blender, Scripting tab, open this file,
+# put your photo or video of the desk in SFONDO and press Run Script.
+# The script:
+#   1. shrinks the T-rex and places it on the desk;
+#   2. creates the walk (uses trex_camminata.py, in the same folder);
+#   3. sets up a camera like the phone's, with your footage behind;
+#   4. adds an invisible plane that only receives the shadow (Shadow Catcher);
+#   5. turns on the lighting: the 360 panorama plus a light from the lamp's direction;
+#   6. sets up the Compositor: the final render is already the T-rex over the footage.
+# Then: F12 for one frame, Render -> Render Animation for the video.
 #
-# Per allineare: guarda dalla camera (tasto 0 del tastierino) con la ripresa
-# dietro e ritocca ALTEZZA_CAMERA, INCLINAZIONE e OBIETTIVO finché la griglia
-# (GRIGLIA = True) sta "piatta" sulla scrivania.
+# To align: look through the camera (numpad 0) with the footage
+# behind and tweak ALTEZZA_CAMERA, INCLINAZIONE and OBIETTIVO until the grid
+# (GRIGLIA = True) lies "flat" on the desk.
 
 import bpy
 import glob
@@ -21,33 +21,33 @@ import math
 import os
 from mathutils import Vector
 
-# cartella degli altri script: quella del file .blend aperto, altrimenti Desktop/BLENDER
+# folder of the other scripts: that of the open .blend file, otherwise Desktop/BLENDER
 CARTELLA = (os.path.dirname(bpy.data.filepath) if bpy.data.filepath and os.path.exists(os.path.join(os.path.dirname(bpy.data.filepath), "trex_camminata.py")) else os.path.expanduser("~/Desktop/BLENDER"))
-SFONDO = ""                  # foto o video della scrivania (.jpg, .png, .mov, .mp4)
+SFONDO = ""                  # photo or video of the desk (.jpg, .png, .mov, .mp4)
 
-# camera (misurata sulla foto: cavo arrotolato come riferimento)
-OBIETTIVO = 30.0             # mm su sensore 36 mm: circa il grandangolo dell'iPhone in video
-ALTEZZA_CAMERA = 0.072       # metri sopra la scrivania
-INCLINAZIONE = 16.0          # gradi verso il basso
-ROLLIO = 0.0                 # gradi, se il telefono era un po' storto
+# camera (measured on the photo: coiled cable as reference)
+OBIETTIVO = 30.0             # mm on a 36 mm sensor: roughly the iPhone's wide angle in video
+ALTEZZA_CAMERA = 0.072       # metres above the desk
+INCLINAZIONE = 16.0          # degrees downwards
+ROLLIO = 0.0                 # degrees, if the phone was a bit tilted
 
 # T-rex
-LUNGHEZZA_TREX = 0.15        # metri dal muso alla coda (un giocattolo da 15 cm)
-DISTANZA = 0.22              # metri: quanto davanti al telefono cammina
-PARTENZA = 0.18              # metri a sinistra del centro da cui parte (entra da sinistra)
+LUNGHEZZA_TREX = 0.15        # metres from snout to tail (a 15 cm toy)
+DISTANZA = 0.22              # metres: how far in front of the phone it walks
+PARTENZA = 0.18              # metres left of centre where it starts (enters from the left)
 FA_LA_CAMMINATA = True
 
-# luce
-PANORAMA = ""                # vuoto = il più recente Panorama360_*.jpg in Download
+# light
+PANORAMA = ""                # empty = the most recent Panorama360_*.jpg in Downloads
 ROTAZIONE_PANORAMA = 0.0
 FORZA_PANORAMA = 1.5
-LAMPADA = True               # luce nella direzione della lampada (ombre nette)
+LAMPADA = True               # light in the lamp's direction (sharp shadows)
 LAMPADA_FORZA = 2.0
-LAMPADA_DIREZIONE = (35.0, 150.0)   # (altezza, direzione) in gradi; 0 = da dietro la camera
+LAMPADA_DIREZIONE = (35.0, 150.0)   # (elevation, direction) in degrees; 0 = from behind the camera
 
-GRIGLIA = False              # True: griglia da 2 cm sul piano per controllare l'allineamento
+GRIGLIA = False              # True: 2 cm grid on the plane to check the alignment
 
-LUNGHEZZA_MODELLO = 3.26     # metri: il T-rex a grandezza originale
+LUNGHEZZA_MODELLO = 3.26     # metres: the T-rex at original size
 
 
 def oggetto(nome):
@@ -64,10 +64,10 @@ def main():
     scena = bpy.context.scene
     rig = oggetto("Rig_TRex")
     if rig is None:
-        raise RuntimeError("Non trovo Rig_TRex")
+        raise RuntimeError("Can't find Rig_TRex")
 
-    # ---- T-rex piccolo sulla scrivania (la scrivania è il piano z = 0)
-    # La camera guarda verso +X: il T-rex cammina verso -Y, cioè da sinistra a destra.
+    # ---- small T-rex on the desk (the desk is the z = 0 plane)
+    # The camera looks towards +X: the T-rex walks towards -Y, i.e. from left to right.
     s = LUNGHEZZA_TREX / LUNGHEZZA_MODELLO
     rig.scale = (s, s, s)
     rig.rotation_euler = (0, 0, 0)
@@ -80,7 +80,7 @@ def main():
         percorso = os.path.join(CARTELLA, "trex_camminata.py")
         exec(compile(open(percorso).read(), percorso, "exec"), {"__name__": "camminata"})
 
-    # ---- camera come il telefono
+    # ---- camera like the phone
     via("Camera telefono")
     cd = bpy.data.cameras.new("Camera telefono")
     cam = bpy.data.objects.new("Camera telefono", cd)
@@ -93,7 +93,7 @@ def main():
     cam.rotation_euler = (math.radians(90 - INCLINAZIONE), math.radians(ROLLIO), math.radians(-90))
     scena.camera = cam
 
-    # ---- la ripresa dietro (nella vista camera) e risoluzione uguale
+    # ---- the footage behind (in camera view) and matching resolution
     sfondo = None
     if SFONDO:
         p = os.path.expanduser(SFONDO)
@@ -118,7 +118,7 @@ def main():
         bg.alpha = 1.0
         bg.display_depth = 'BACK'
 
-    # ---- piano che riceve solo l'ombra
+    # ---- plane that only receives the shadow
     via("Scrivania (ombre)")
     me = bpy.data.meshes.new("Scrivania (ombre)")
     me.from_pydata([(-1, -1, 0), (2, -1, 0), (2, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
@@ -145,7 +145,7 @@ def main():
         b.inputs["Emission Strength"].default_value = 3.0
         g.data.materials.append(gm)
 
-    # ---- luce: panorama + lampada
+    # ---- lighting: panorama + lamp
     pano = PANORAMA or max(glob.glob(os.path.expanduser("~/Downloads/Panorama360_*.jpg")) or [""],
                            key=lambda f: os.path.getmtime(f) if f else 0)
     if pano:
@@ -164,24 +164,24 @@ def main():
         lo = bpy.data.objects.new("Lampada", ld)
         scena.collection.objects.link(lo)
         alt, dire = LAMPADA_DIREZIONE
-        # il sole punta verso -Z: lo inclino e lo giro attorno alla scena
+        # the sun points towards -Z: tilt it and rotate it around the scene
         lo.rotation_euler = (math.radians(90 - alt), 0, math.radians(-90 + dire))
 
-    # ---- render: Cycles, sfondo trasparente (ombre comprese), poi sopra la ripresa
+    # ---- render: Cycles, transparent background (shadows included), then over the footage
     scena.render.engine = 'CYCLES'
     scena.cycles.samples = 96
     scena.cycles.use_denoising = True
     scena.render.film_transparent = True
-    # colori "Standard": la ripresa esce identica all'originale (AgX/Filmic la ingrigiscono)
+    # "Standard" colours: the footage comes out identical to the original (AgX/Filmic make it greyish)
     scena.view_settings.view_transform = 'Standard'
     scena.view_settings.look = 'None'
     if sfondo is not None:
         componi(scena, sfondo)
-    print(f"T-rex sulla scrivania: lungo {LUNGHEZZA_TREX * 100:.0f} cm, camera a {ALTEZZA_CAMERA * 100:.1f} cm")
+    print(f"T-rex on the desk: {LUNGHEZZA_TREX * 100:.0f} cm long, camera at {ALTEZZA_CAMERA * 100:.1f} cm")
 
 
 def componi(scena, sfondo):
-    """Compositor: ripresa sotto, render del T-rex (con le ombre) sopra."""
+    """Compositor: footage below, T-rex render (with shadows) on top."""
     ng = bpy.data.node_groups.get("T-rex sulla ripresa")
     if ng is not None:
         bpy.data.node_groups.remove(ng)

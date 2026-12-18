@@ -1,5 +1,5 @@
-"""Scarica TUTTE le foto COCO train2017 che contengono persone annotate in COCO-WholeBody
-(corpo, mani o viso). Salta quelle già presenti."""
+"""Downloads ALL the COCO train2017 photos that contain people annotated in COCO-WholeBody
+(body, hands or face). Skips the ones already present."""
 import json
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -23,7 +23,7 @@ def main():
     IMMAGINI.mkdir(parents=True, exist_ok=True)
     ann = WB / "coco_wholebody_train_v1.0.json"
     if not ann.exists():
-        print("scarico le annotazioni COCO-WholeBody (841 MB)...", flush=True)
+        print("downloading the COCO-WholeBody annotations (841 MB)...", flush=True)
         req = urllib.request.Request(URL_WB, headers={"User-Agent": "dataset-download"})
         with urllib.request.urlopen(req, timeout=120) as r, open(ann.with_suffix(".part"), "wb") as f:
             while blocco := r.read(1 << 20):
@@ -33,7 +33,7 @@ def main():
     foto = [v for v in d.values() if any(utile(p) and not p.get("iscrowd") for p in v["person"])]
     gia = {p.name for p in IMMAGINI.glob("*.jpg")}
     nuove = [v for v in foto if v["file_name"] not in gia]
-    print(f"foto con persone: {len(foto)}, già presenti: {len(foto) - len(nuove)}, da scaricare: {len(nuove)}", flush=True)
+    print(f"photos with people: {len(foto)}, already present: {len(foto) - len(nuove)}, to download: {len(nuove)}", flush=True)
 
     def scarica(v):
         dest = IMMAGINI / v["file_name"]
@@ -55,8 +55,8 @@ def main():
         for n, r in enumerate(ex.map(scarica, nuove)):
             ok += r
             if (n + 1) % 2000 == 0:
-                print(f"  foto: {n + 1}/{len(nuove)}", flush=True)
-    print(f"SCARICATE: {ok}/{len(nuove)}", flush=True)
+                print(f"  photos: {n + 1}/{len(nuove)}", flush=True)
+    print(f"DOWNLOADED: {ok}/{len(nuove)}", flush=True)
 
 
 if __name__ == "__main__":

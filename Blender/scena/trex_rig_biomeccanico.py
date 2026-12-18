@@ -1,19 +1,19 @@
-# Scheletro biomeccanico per il T-rex (modello Tyrant_King_2).
+# Biomechanical skeleton for the T-rex (Tyrant_King_2 model).
 #
-# Cosa fa:
-#   - toglie gli scheletri vecchi e il vecchio collegamento della pelle
-#   - costruisce uno scheletro nuovo con le articolazioni messe dove sono
-#     nell'animale vero: cerniera della mandibola dietro l'occhio, anca,
-#     ginocchio in avanti, caviglia all'indietro, piede che poggia sulle dita
-#   - ogni osso ha l'asse X di lato: ruotare su X = piegare (su/giù, avanti/indietro)
-#   - calcola i pesi del corpo con Blender, poi corregge a mano testa e mascella:
-#     tutto quello che sta sotto la linea della bocca va con la mascella,
-#     tutto quello che sta sopra con la testa, con un passaggio morbido agli angoli
-#   - denti, artigli, occhi e lingua sono pezzi separati: li attacca rigidi
-#     all'osso giusto (denti di sopra -> Testa, di sotto -> Mascella, ...)
-#   - la mascella può solo aprirsi (da 0 a 60 gradi)
+# What it does:
+#   - removes old skeletons and the old skin binding
+#   - builds a new skeleton with the joints placed where they are
+#     in the real animal: jaw hinge behind the eye, hip,
+#     knee forward, ankle backwards, foot resting on the toes
+#   - every bone has its X axis sideways: rotating on X = bending (up/down, forward/back)
+#   - computes the body weights with Blender, then fixes head and jaw by hand:
+#     everything below the mouth line goes with the jaw,
+#     everything above with the head, with a soft transition at the corners
+#   - teeth, claws, eyes and tongue are separate pieces: attaches them rigidly
+#     to the right bone (upper teeth -> Testa, lower -> Mascella, ...)
+#   - the jaw can only open (from 0 to 60 degrees)
 #
-# Le misure sono prese da questo modello: con un altro dinosauro non va bene.
+# The measurements are taken from this model: they won't work with another dinosaur.
 
 import bpy
 import bmesh
@@ -23,25 +23,25 @@ from mathutils import Vector
 NOME_MESH = "Tyrant_King_2"
 NOME_RIG = "Rig_TRex"
 
-# Punti anatomici misurati sul modello (metri, coordinate del mondo).
-# Il dinosauro guarda verso -Y; +X è il suo fianco sinistro.
-CERNIERA = Vector((0.0, -1.17, 0.885))      # articolazione della mandibola
-MENTO = Vector((0.0, -1.445, 0.70))         # punta della mandibola
-MUSO = Vector((0.0, -1.50, 0.93))           # punta del muso
-NUCA = Vector((0.0, -1.08, 0.99))           # dove la testa si attacca al collo
-DENTE_SU = Vector((0.0, -1.50, 0.85))       # primo dente di sopra
-DENTE_GIU = Vector((0.0, -1.433, 0.705))    # primo dente di sotto
+# Anatomical points measured on the model (metres, world coordinates).
+# The dinosaur faces -Y; +X is its left side.
+CERNIERA = Vector((0.0, -1.17, 0.885))      # jaw joint
+MENTO = Vector((0.0, -1.445, 0.70))         # tip of the lower jaw
+MUSO = Vector((0.0, -1.50, 0.93))           # tip of the snout
+NUCA = Vector((0.0, -1.08, 0.99))           # where the head joins the neck
+DENTE_SU = Vector((0.0, -1.50, 0.85))       # first upper tooth
+DENTE_GIU = Vector((0.0, -1.433, 0.705))    # first lower tooth
 LINGUA = (Vector((0.0, -1.24, 0.80)), Vector((0.0, -1.40, 0.765)))
 
-# Zampa sinistra (+X); la destra è lo specchio.
+# Left leg (+X); the right one is mirrored.
 ANCA = Vector((0.15, -0.06, 0.80))
 GINOCCHIO = Vector((0.205, -0.13, 0.50))
 CAVIGLIA = Vector((0.212, 0.075, 0.25))
 BASE_DITA = Vector((0.212, 0.015, 0.065))
-DITA = {  # punta di ogni dito (dove inizia l'artiglio)
-    "Dito.2": Vector((0.11, -0.05, 0.03)),   # interno
-    "Dito.3": Vector((0.228, -0.12, 0.032)),  # centrale
-    "Dito.4": Vector((0.355, -0.035, 0.036)),  # esterno
+DITA = {  # tip of each toe (where the claw starts)
+    "Dito.2": Vector((0.11, -0.05, 0.03)),   # inner
+    "Dito.3": Vector((0.228, -0.12, 0.032)),  # middle
+    "Dito.4": Vector((0.355, -0.035, 0.036)),  # outer
 }
 ALLUCE = (Vector((0.19, 0.07, 0.11)), Vector((0.157, 0.105, 0.062)))
 
@@ -60,14 +60,14 @@ def errore(msg):
     raise RuntimeError(msg)
 
 
-# ---------------------------------------------------------------- preparazione
+# ---------------------------------------------------------------- preparation
 
 def prepara():
     if bpy.context.object is not None and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
     mesh = bpy.data.objects.get(NOME_MESH)
     if mesh is None or mesh.type != 'MESH':
-        errore(f"Non trovo l'oggetto {NOME_MESH}.")
+        errore(f"Can't find the object {NOME_MESH}.")
     mw = mesh.matrix_world.copy()
     mesh.parent = None
     mesh.matrix_world = mw
@@ -84,7 +84,7 @@ def prepara():
 
 
 def isole(mesh):
-    """Divide la mesh in pezzi separati. Restituisce (indice pezzo principale, lista pezzi)."""
+    """Splits the mesh into separate pieces. Returns (index of the main piece, list of pieces)."""
     bm = bmesh.new()
     bm.from_mesh(mesh.data)
     bm.verts.ensure_lookup_table()
@@ -110,10 +110,10 @@ def isole(mesh):
     return principale, pezzi
 
 
-# ------------------------------------------------------------ linea della schiena
+# ------------------------------------------------------------ back line
 
 def profilo_mediano(punti):
-    """Per ogni fetta lungo Y: altezza minima e massima del corpo sulla linea centrale."""
+    """For each slice along Y: minimum and maximum body height on the centre line."""
     fette = {}
     for p in punti:
         if abs(p.x) < 0.03:
@@ -133,14 +133,14 @@ def profilo_mediano(punti):
 
 def z_spina(prof, y):
     lo, hi = prof(y)
-    if y > 0.15:            # coda: vertebre al centro
+    if y > 0.15:            # tail: vertebrae in the middle
         return lo + 0.55 * (hi - lo)
-    if y > -0.7:            # tronco: vertebre in alto, sotto la schiena
+    if y > -0.7:            # trunk: vertebrae high up, under the back
         return hi - 0.32 * (hi - lo)
-    return lo + 0.6 * (hi - lo)  # collo
+    return lo + 0.6 * (hi - lo)  # neck
 
 
-# ------------------------------------------------------------------- scheletro
+# ------------------------------------------------------------------- skeleton
 
 def crea_scheletro(mesh, punti_corpo):
     prof = profilo_mediano(punti_corpo)
@@ -159,10 +159,10 @@ def crea_scheletro(mesh, punti_corpo):
         b.head, b.tail = Vector(testa), Vector(coda)
         d = (b.tail - b.head).normalized()
         lato = Vector((1, 0, 0))
-        if abs(d.dot(lato)) > 0.9:        # osso quasi orizzontale di lato
+        if abs(d.dot(lato)) > 0.9:        # bone almost horizontal, sideways
             b.align_roll(Vector((0, 0, 1)))
         else:
-            b.align_roll(lato.cross(d))    # così l'asse X dell'osso punta di lato
+            b.align_roll(lato.cross(d))    # so the bone's X axis points sideways
         if padre is not None:
             b.parent = eb[padre]
             b.use_connect = attaccato
@@ -174,7 +174,7 @@ def crea_scheletro(mesh, punti_corpo):
 
     osso("Radice", (0, 0.0, 0.0), (0, -0.35, 0.0), deform=False)
 
-    # colonna: anca -> spalle -> collo -> testa
+    # spine: hip -> shoulders -> neck -> head
     ys = [0.0, -0.25, -0.40, -0.55, -0.70]
     osso("Bacino", P(ys[0]), P(ys[1]), "Radice")
     prec = "Bacino"
@@ -190,7 +190,7 @@ def crea_scheletro(mesh, punti_corpo):
     osso("Mascella", CERNIERA, MENTO, "Testa")
     osso("Lingua", LINGUA[0], LINGUA[1], "Mascella")
 
-    # coda: dal bacino alla punta, ossa sempre più corte
+    # tail: from the pelvis to the tip, bones getting shorter
     yt = [0.0, 0.25, 0.48, 0.70, 0.90, 1.08, 1.25, 1.42, 1.58, 1.78]
     prec = "Bacino"
     for i in range(len(yt) - 1):
@@ -198,7 +198,7 @@ def crea_scheletro(mesh, punti_corpo):
         osso(f"Coda.{i + 1}", testa, P(yt[i + 1]), prec, i > 0)
         prec = f"Coda.{i + 1}"
 
-    # zampe e braccine, sinistra (.L = +X) e destra (.R = -X)
+    # legs and little arms, left (.L = +X) and right (.R = -X)
     for s, suf in ((1, ".L"), (-1, ".R")):
         def m(v):
             return Vector((v.x * s, v.y, v.z))
@@ -218,7 +218,7 @@ def crea_scheletro(mesh, punti_corpo):
 
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    # la mascella può solo aprirsi: rotazione su X da 0 a 60 gradi
+    # the jaw can only open: X rotation from 0 to 60 degrees
     pb = rig.pose.bones["Mascella"]
     c = pb.constraints.new('LIMIT_ROTATION')
     c.owner_space = 'LOCAL'
@@ -226,7 +226,7 @@ def crea_scheletro(mesh, punti_corpo):
     c.min_x, c.max_x = 0.0, LIMITE_MASCELLA
     c.min_y = c.max_y = c.min_z = c.max_z = 0.0
 
-    for pb in rig.pose.bones:   # rotazioni in gradi, più facili da leggere
+    for pb in rig.pose.bones:   # rotations in degrees, easier to read
         pb.rotation_mode = 'XYZ'
     dati.show_names = True
     dati.display_type = 'OCTAHEDRAL'
@@ -234,10 +234,10 @@ def crea_scheletro(mesh, punti_corpo):
     return rig
 
 
-# ----------------------------------------------------------------------- pesi
+# ----------------------------------------------------------------------- weights
 
 def pesi_automatici(rig, mesh, indici_corpo):
-    """Pesi di Blender calcolati solo sul corpo (senza denti, artigli, occhi)."""
+    """Blender weights computed only on the body (without teeth, claws, eyes)."""
     sc = bpy.context.scene
     bm = bmesh.new()
     bm.from_mesh(mesh.data)
@@ -296,7 +296,7 @@ def smooth01(t):
 
 
 def angolo(p):
-    """Angolo del punto visto dalla cerniera, nel piano di profilo (0 = dritto avanti)."""
+    """Angle of the point seen from the hinge, in the profile plane (0 = straight ahead)."""
     return math.atan2(p.z - CERNIERA.z, -(p.y - CERNIERA.y))
 
 
@@ -306,25 +306,25 @@ ANG_BOCCA = (ANG_SU + ANG_GIU) / 2
 
 
 def quota_mascella(p):
-    """Quanto un punto della testa deve seguire la mascella (0..1)."""
+    """How much a point of the head should follow the jaw (0..1)."""
     sotto = smooth01((ANG_BOCCA + math.radians(3) - angolo(p)) / math.radians(6))
-    # davanti alla cerniera conta tutto; dietro la cerniera (gola, interno
-    # della bocca che entra nel collo) la mascella non tira più
+    # in front of the hinge everything counts; behind the hinge (throat, inside
+    # of the mouth going into the neck) the jaw no longer pulls
     davanti = smooth01((CERNIERA.y + 0.01 - p.y) / 0.05)
     return sotto * davanti
 
 
 def correggi_testa(pesi, punto):
-    """Rifà la divisione Testa/Mascella con la linea della bocca."""
+    """Redoes the Testa/Mascella split using the mouth line."""
     for i, w in pesi.items():
         p = punto[i]
         if p.y > CERNIERA.y + 0.15:
-            # lontano dalla testa la mascella e la lingua non devono tirare
-            # (Blender a volte ci mette pesi sparsi sulla gola)
+            # far from the head the jaw and tongue must not pull
+            # (Blender sometimes puts stray weights on the throat)
             pesi[i] = {n: x for n, x in w.items() if n not in ("Mascella", "Lingua")} \
                 or {"Testa": 1.0}
             continue
-        rigido = smooth01((CERNIERA.y + 0.02 - p.y) / 0.08)  # 1 = solo testa/mascella
+        rigido = smooth01((CERNIERA.y + 0.02 - p.y) / 0.08)  # 1 = head/jaw only
         testa_tot = w.get("Testa", 0.0) + w.get("Mascella", 0.0) + w.get("Lingua", 0.0)
         altri = {n: x for n, x in w.items() if n not in ("Testa", "Mascella", "Lingua")}
         somma_altri = sum(altri.values())
@@ -344,8 +344,8 @@ def segmento_dist(p, a, b):
 
 
 def osso_per_pezzo(rig, centro):
-    """Sceglie l'osso a cui attaccare un pezzo separato (dente, artiglio, occhio...)."""
-    if centro.y < CERNIERA.y + 0.05 and centro.z > 0.6:   # nella testa
+    """Chooses the bone to attach a separate piece to (tooth, claw, eye...)."""
+    if centro.y < CERNIERA.y + 0.05 and centro.z > 0.6:   # in the head
         if angolo(centro) < ANG_BOCCA and centro.y < CERNIERA.y:
             if segmento_dist(centro, *LINGUA) < 0.035 and abs(centro.x) < 0.04:
                 return "Lingua"
@@ -396,7 +396,7 @@ def applica_pesi(rig, mesh):
 
     mod = mesh.modifiers.new("Armature", 'ARMATURE')
     mod.object = rig
-    mod.use_deform_preserve_volume = True   # le pieghe non si sgonfiano
+    mod.use_deform_preserve_volume = True   # folds don't deflate
     mw_mesh = mesh.matrix_world.copy()
     mesh.parent = rig
     mesh.matrix_parent_inverse = rig.matrix_world.inverted()
@@ -415,24 +415,24 @@ def main():
         o.select_set(False)
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    righe = [f"Scheletro {NOME_RIG}: {len(rig.data.bones)} ossa.",
-             f"{n_pezzi} pezzi separati attaccati rigidi (denti, artigli, occhi...)."]
+    righe = [f"Skeleton {NOME_RIG}: {len(rig.data.bones)} bones.",
+             f"{n_pezzi} separate pieces attached rigidly (teeth, claws, eyes...)."]
     if mancanti:
-        righe.append("Ossa senza pesi sul corpo: " + ", ".join(mancanti))
+        righe.append("Bones without weights on the body: " + ", ".join(mancanti))
     else:
-        righe.append("Tutte le ossa muovono la pelle.")
+        righe.append("All bones move the skin.")
     print("\n".join(righe))
-    print("Pezzi per osso:", dict(sorted(attaccati.items(), key=lambda kv: -kv[1])))
+    print("Pieces per bone:", dict(sorted(attaccati.items(), key=lambda kv: -kv[1])))
     return righe
 
 
 if __name__ == "__main__":
     try:
         righe = main()
-        titolo, icona = "Scheletro pronto", 'CHECKMARK'
+        titolo, icona = "Skeleton ready", 'CHECKMARK'
     except RuntimeError as e:
-        righe, titolo, icona = [str(e)], "Errore", 'ERROR'
-        print("ERRORE:", e)
+        righe, titolo, icona = [str(e)], "Error", 'ERROR'
+        print("ERROR:", e)
     if not bpy.app.background and bpy.context.window is not None:
         def disegna(self, context):
             for r in righe:

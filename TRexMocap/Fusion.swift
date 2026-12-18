@@ -1,41 +1,41 @@
 import Foundation
 import simd
 
-// Fusione di due viste: webcam frontale + camera laterale (es. iPhone).
+// Fusion of two views: front webcam + side camera (e.g. an iPhone).
 //
-// Ogni camera dà uno scheletro 3D. Con una sola camera la profondità (lungo la
-// direzione in cui guarda la camera) è indovinata e quindi incerta; di lato invece
-// la vede bene. L'idea:
-//  1. durante la calibrazione si trova la rotazione che sovrappone lo scheletro
-//     laterale a quello frontale (metodo di Horn/Kabsch, con quaternioni);
-//  2. a ogni fotogramma si combinano le due stime di ogni articolazione pesando
-//     ogni direzione con la sua affidabilità: poca fiducia lungo la profondità
-//     di una camera, molta di traverso (fusione a "matrici di informazione").
+// Each camera gives a 3D skeleton. With a single camera the depth (along the
+// direction the camera is looking) is guessed and therefore uncertain; from the side,
+// instead, it is seen well. The idea:
+//  1. during calibration, find the rotation that overlays the side skeleton
+//     onto the front one (Horn/Kabsch method, with quaternions);
+//  2. on every frame, combine the two estimates of each joint, weighting
+//     each direction by its reliability: little trust along a camera's depth,
+//     a lot across it ("information matrix" fusion).
 
 typealias Skeleton = [String: SIMD3<Float>]
 
 enum Fusion {
-    /// quanto la profondità è meno precisa del movimento di traverso (rapporto tra varianze)
+    /// how much less precise depth is than sideways motion (variance ratio)
     static let depthVarianceRatio: Float = 6
-    /// oltre questa distanza (metri) le due camere non sono d'accordo: si tiene la frontale
+    /// beyond this distance (metres) the two cameras disagree: the front one is kept
     static let maxDisagreement: Float = 0.25
 
-    /// Baricentro dei punti: più stabile del solo bacino (gli errori si compensano).
+    /// Centroid of the points: more stable than the pelvis alone (errors cancel out).
     static func centroid(_ s: Skeleton, keys: Set<String>? = nil) -> SIMD3<Float> {
         var c = SIMD3<Float>(0, 0, 0), n: Float = 0
         for (k, p) in s where keys?.contains(k) ?? true { c += p; n += 1 }
         return n > 0 ? c / n : c
     }
 
-    /// Scheletro con il baricentro nell'origine.
+    /// Skeleton with its centroid at the origin.
     static func centered(_ s: Skeleton, keys: Set<String>? = nil) -> Skeleton {
         let c = centroid(s, keys: keys)
         return s.mapValues { $0 - c }
     }
 
-    /// Rotazione che porta i punti `from` sui punti `to` (già centrati). Metodo di Horn.
+    /// Rotation that maps the `from` points onto the `to` points (already centred). Horn's method.
     static func bestRotation(from: [SIMD3<Float>], to: [SIMD3<Float>]) -> simd_quatf {
-        var S = simd_float3x3(0)   // somma di from * to^T
+        var S = simd_float3x3(0)   // sum of from * to^T
         for (a, b) in zip(from, to) {
             S += simd_float3x3(columns: (a * b.x, a * b.y, a * b.z))
         }
@@ -48,7 +48,7 @@ enum Fusion {
             SIMD4(szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy),
             SIMD4(sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz),
         ])
-        // autovettore dell'autovalore più grande: iterazione delle potenze su N + c·I
+        // eigenvector of the largest eigenvalue: power iteration on N + c·I
         var c: Float = 0
         for i in 0..<4 { c += abs(N[i][0]) + abs(N[i][1]) + abs(N[i][2]) + abs(N[i][3]) }
         let M = N + simd_float4x4(diagonal: SIMD4(repeating: c + 1e-6))
@@ -57,7 +57,7 @@ enum Fusion {
         return simd_quatf(ix: v.y, iy: v.z, iz: v.w, r: v.x)
     }
 
-    /// Scambia sinistra e destra (di lato Vision a volte confonde le gambe nascoste).
+    /// Swaps left and right (from the side, Vision sometimes mixes up the hidden legs).
     static func swapped(_ s: Skeleton) -> Skeleton {
         var o: Skeleton = [:]
         for (k, v) in s {
@@ -74,7 +74,7 @@ enum Fusion {
         return n > 0 ? d / n : .infinity
     }
 
-    /// Calcola l'allineamento da tante coppie (frontale, laterale) raccolte in calibrazione.
+    /// Computes the alignment from many (front, side) pairs collected during calibration.
     static func align(pairs: [(Skeleton, Skeleton)]) -> simd_quatf? {
         var from: [SIMD3<Float>] = [], to: [SIMD3<Float>] = []
         for (f, s) in pairs {
@@ -88,7 +88,7 @@ enum Fusion {
         return bestRotation(from: from, to: to)
     }
 
-    /// Informazione (inverso dell'incertezza) di una camera che guarda lungo `dir`.
+    /// Information (inverse of uncertainty) of a camera looking along `dir`.
     static func information(_ dir: SIMD3<Float>) -> simd_float3x3 {
         let d = simd_normalize(dir)
         let ddT = simd_float3x3(columns: (d * d.x, d * d.y, d * d.z))
@@ -96,8 +96,8 @@ enum Fusion {
         return (I - ddT) + ddT * (1 / depthVarianceRatio)
     }
 
-    /// Unisce frontale e laterale (già nel sistema della frontale).
-    /// frontDir / sideDir: direzione da ogni camera verso il corpo.
+    /// Fuses front and side (already in the front camera's frame).
+    /// frontDir / sideDir: direction from each camera to the body.
     static func fuse(front: Skeleton, side: Skeleton,
                      frontDir: SIMD3<Float>, sideDir: SIMD3<Float>) -> Skeleton {
         let common = Set(front.keys).intersection(side.keys)
@@ -112,7 +112,7 @@ enum Fusion {
             out[k] = sumInv * (A * p + B * q)
         }
         let c = centroid(front, keys: common)
-        out = out.mapValues { $0 + c }   // torna alla posizione originale
+        out = out.mapValues { $0 + c }   // back to the original position
         return out
     }
 }

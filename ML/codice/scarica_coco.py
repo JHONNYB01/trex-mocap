@@ -1,8 +1,8 @@
-"""Sceglie dalle annotazioni COCO le persone ben annotate e scarica solo quelle foto.
+"""Picks the well-annotated people from the COCO annotations and downloads only those photos.
 
-Criteri: persona non "folla", almeno 10 dei 17 punti annotati, riquadro abbastanza grande
-(almeno 64x64 pixel). Così il dataset è piccolo ma pulito.
-Uscita: dati/coco/immagini/<split>/<id>.jpg e dati/coco/<split>.json (solo le persone scelte).
+Criteria: person not a "crowd", at least 10 of the 17 keypoints annotated, box large enough
+(at least 64x64 pixels). This keeps the dataset small but clean.
+Output: dati/coco/immagini/<split>/<id>.jpg and dati/coco/<split>.json (only the chosen people).
 """
 import json
 import sys
@@ -48,7 +48,7 @@ def main():
     for split in ("val2017", "train2017"):
         scelte = scegli(split)
         persone = sum(len(s["persone"]) for s in scelte)
-        print(f"{split}: {len(scelte)} immagini, {persone} persone", flush=True)
+        print(f"{split}: {len(scelte)} images, {persone} people", flush=True)
         cartella = DATI / "immagini" / split
         cartella.mkdir(parents=True, exist_ok=True)
         ok = 0
@@ -57,7 +57,7 @@ def main():
                 ok += r
                 if (i + 1) % 1000 == 0:
                     print(f"  {split}: {i + 1}/{len(scelte)}", flush=True)
-        print(f"{split}: scaricate {ok}/{len(scelte)}", flush=True)
+        print(f"{split}: downloaded {ok}/{len(scelte)}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,16 +1,16 @@
-"""Rete che trova i 21 punti di ogni mano (polso + 4 punti per ognuna delle 5 dita), addestrata da noi
-su COCO-WholeBody.
+"""Network that finds the 21 keypoints of each hand (wrist + 4 points for each of the 5 fingers), trained by me
+on COCO-WholeBody.
 
-Ingresso: il ritaglio quadrato della mano (160x160). Le mani sinistre vengono specchiate così la rete
-impara un solo tipo di mano; quando si usa, la mano sinistra si specchia prima e si rispecchia dopo.
-Architettura: ResNet-18 (pesi di partenza ImageNet) + 3 deconvoluzioni -> 21 mappe di calore 40x40.
+Input: the square crop of the hand (192x192). Left hands are mirrored so the network
+learns a single kind of hand; at inference, the left hand is mirrored before and mirrored back after.
+Architecture: ResNet-18 (ImageNet starting weights) + 3 deconvolutions -> 21 heatmaps 40x40.
 
-Uso:
+Usage:
   python mani.py addestra --minuti 30
   python mani.py valuta
 """
 import sys as _sys
-_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))   # per 'comune' anche con python -I
+_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))   # so 'comune' is found even with python -I
 import argparse
 import json
 import math
@@ -74,7 +74,7 @@ class Mani(torch.utils.data.Dataset):
         rot = 0.0
         br = m.get("braccio")
         if self.aumenta and br and br[2] > 0 and br[5] > 0 and random.random() < 0.5:
-            # ritaglio come lo fa l'APP: dal gomito e dal polso, senza conoscere il riquadro della mano
+            # crop the way the APP does it: from elbow and wrist, without knowing the hand's box
             fx, fy = br[3] - br[0], br[4] - br[1]
             av = math.hypot(fx, fy)
             if av > 8:
@@ -126,7 +126,7 @@ class ReteMano(nn.Module):
 
 
 def punti_da_mappe(m):
-    """Punti nel ritaglio (metodo DARK, vedi comune.py) e fiducia."""
+    """Keypoints in the crop (DARK method, see comune.py) and confidence."""
     p, val = punti_dark(m, 1.5)
     return p * 4, val
 
@@ -137,11 +137,11 @@ def addestra(minuti, lotto=64):
     dl = torch.utils.data.DataLoader(ds, batch_size=lotto, shuffle=True, num_workers=6, timeout=120,
                                      drop_last=True, persistent_workers=True)
     rete = ReteMano().to(dev)
-    if (MODELLI / "mani_21punti.pt").exists():          # riprende da dove era arrivato
+    if (MODELLI / "mani_21punti.pt").exists():          # resumes from where it stopped
         rete.load_state_dict(torch.load(MODELLI / "mani_21punti.pt", map_location=dev))
-        print("riparto dai pesi già addestrati", flush=True)
+        print("resuming from the already trained weights", flush=True)
     ottim = torch.optim.AdamW(rete.parameters(), lr=1e-3, weight_decay=1e-4)
-    print(f"addestramento dita: {len(ds)} mani, {minuti} minuti", flush=True)
+    print(f"finger training: {len(ds)} hands, {minuti} minutes", flush=True)
     t0 = time.time()
     fine = t0 + minuti * 60
     passo, giro, stima, storia = 0, 0, None, []
@@ -152,7 +152,7 @@ def addestra(minuti, lotto=64):
         for x, mappe, vis, _, _ in dl:
             if stima is None and passo == 30:
                 stima = int(minuti * 60 / ((time.time() - t0) / 30))
-                print(f"  circa {stima} lotti in tutto", flush=True)
+                print(f"  about {stima} batches in total", flush=True)
             tot = stima or 10 ** 9
             lr = 1e-3 * min(1.0, passo / 300) * 0.5 * (1 + math.cos(math.pi * min(1.0, passo / tot)))
             for g in ottim.param_groups:
@@ -168,7 +168,7 @@ def addestra(minuti, lotto=64):
             if time.time() > fine:
                 break
         storia.append({"giro": giro, "perdita": somma / max(n, 1)})
-        print(f"giro {giro}: perdita {somma / max(n, 1):.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
+        print(f"epoch {giro}: loss {somma / max(n, 1):.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
         torch.save(rete.state_dict(), MODELLI / "mani_21punti.pt")
     json.dump(storia, open(MODELLI / "mani_storia.json", "w"), indent=1)
 
@@ -184,8 +184,8 @@ def valuta(pesi=None, uscita="mani_risultati.json"):
     giusti, contati, errori = np.zeros(21), np.zeros(21), []
     for x, _, vis, vero, lato in dl:
         pt, _ = punti_da_mappe(rete(x.to(dev)).float().cpu())
-        d = torch.linalg.norm(pt - vero, dim=-1)                       # pixel del ritaglio
-        rel = (d / lato[:, None]).numpy()                              # rispetto alla grandezza della mano
+        d = torch.linalg.norm(pt - vero, dim=-1)                       # crop pixels
+        rel = (d / lato[:, None]).numpy()                              # relative to the hand size
         v = vis.numpy() > 0
         giusti += ((rel < 0.2) & v).sum(0)
         contati += v.sum(0)

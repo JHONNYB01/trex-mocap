@@ -1,15 +1,15 @@
 import Foundation
 
-/// Un fotogramma registrato: tempo dall'inizio, se il corpo era visto, valori dei canali.
+/// A recorded frame: time from the start, whether the body was seen, channel values.
 struct RecordedFrame {
     let t: Double
     let ok: Bool
     let v: [String: Float]
 }
 
-/// Salva una registrazione come due file nella cartella Registrazioni:
-///  - .json  i dati (comodi anche come dataset per l'intelligenza artificiale)
-///  - .py    uno script da eseguire in Blender che crea l'animazione
+/// Saves a recording as two files in the Registrazioni folder:
+///  - .json  the data (also handy as a dataset for AI)
+///  - .py    a script to run in Blender that creates the animation
 enum RecordingWriter {
     static var folder: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -30,7 +30,7 @@ enum RecordingWriter {
         }
         var clip: [String: Any] = [
             "formato": "trex-mocap-1",
-            "unita": "gradi; jaw 0..1; sway in larghezze dell'immagine",
+            "unita": "degrees; jaw 0..1; sway in image widths",
             "calibrato": calibrated,
             "durata": frames.last?.t ?? 0,
             "canali": Channels.all,
@@ -43,16 +43,16 @@ enum RecordingWriter {
 
         let text = String(decoding: data, as: UTF8.self)
         let py = """
-        # Registrazione T-rex Mocap: \(name)
-        # Uso: in Blender apri il file del T-rex, vai nella scheda Scripting,
-        # apri questo file e premi Run Script (serve l'add-on T-rex Mocap attivo).
-        # L'animazione parte dal fotogramma attuale della timeline.
+        # T-rex Mocap recording: \(name)
+        # Usage: in Blender open the T-rex file, go to the Scripting tab,
+        # open this file and press Run Script (the T-rex Mocap add-on must be enabled).
+        # The animation starts from the current frame of the timeline.
         import bpy
 
         DATI = r\"\"\"\(text)\"\"\"
 
         if not hasattr(bpy.ops, "trex_mocap") or not hasattr(bpy.ops.trex_mocap, "carica"):
-            raise RuntimeError("Attiva prima l'add-on T-rex Mocap (Edit > Preferences > Add-ons)")
+            raise RuntimeError("Enable the T-rex Mocap add-on first (Edit > Preferences > Add-ons)")
         bpy.ops.trex_mocap.carica(testo=DATI)
 
         """

@@ -23,14 +23,14 @@ struct ContentView: View {
             case .unione(let p):
                 VStack(spacing: 16) {
                     ProgressView(value: p).tint(.white).frame(width: 240)
-                    Text("Unisco le foto… \(Int(p * 100))%").foregroundStyle(.white)
+                    Text("Stitching photos… \(Int(p * 100))%").foregroundStyle(.white)
                 }
             case .finito(let url):
                 Finito(url: url) { c.ricomincia() }
             case .errore(let msg):
                 VStack(spacing: 16) {
                     Text(msg).foregroundStyle(.white).multilineTextAlignment(.center)
-                    Button("Riprova") { c.ricomincia() }.buttonStyle(.borderedProminent)
+                    Button("Try again") { c.ricomincia() }.buttonStyle(.borderedProminent)
                 }.padding()
             }
         }
@@ -56,11 +56,11 @@ struct ContentView: View {
     private var istruzioni: some View {
         let testo: String
         if c.fase == .pronto {
-            testo = "In piedi al centro della stanza, telefono in verticale davanti al petto. Il telefono deve restare sempre nello stesso punto: sei tu che gli giri intorno, stando sempre dietro di lui. Punta una zona con luce media e premi Inizia."
+            testo = "Stand in the middle of the room, phone upright in front of your chest. The phone must always stay in the same spot: you walk around it, always staying behind it. Point at an area with medium light and press Start."
         } else if !c.fermo {
-            testo = "Più piano… tieni fermo il telefono"
+            testo = "Slower… hold the phone still"
         } else {
-            testo = "Porta il cerchio sul pallino giallo e aspetta la vibrazione. Il telefono resta nello stesso punto: giraci intorno con i piedi, senza allungare le braccia."
+            testo = "Move the circle onto the yellow dot and wait for the vibration. The phone stays in the same spot: walk around it with your feet, without stretching your arms."
         }
         return Text(testo)
             .font(.callout)
@@ -72,15 +72,15 @@ struct ContentView: View {
     private var comandi: some View {
         HStack {
             if c.fase == .pronto {
-                Button("Inizia") { c.inizia() }
+                Button("Start") { c.inizia() }
                     .buttonStyle(.borderedProminent).controlSize(.large)
             } else {
                 Text("\(c.fatti.count) / \(c.bersagli.count)")
                     .font(.title3.monospacedDigit()).foregroundStyle(.white)
                     .padding(10).background(.black.opacity(0.55), in: Capsule())
                 Spacer()
-                Button("Annulla") { c.ricomincia() }.buttonStyle(.bordered).tint(.white)
-                Button("Unisci ora") { c.unisci() }
+                Button("Cancel") { c.ricomincia() }.buttonStyle(.bordered).tint(.white)
+                Button("Stitch now") { c.unisci() }
                     .buttonStyle(.borderedProminent)
                     .disabled(c.fatti.count < 3)
             }
@@ -88,7 +88,7 @@ struct ContentView: View {
     }
 }
 
-/// Pallini da inquadrare, disegnati dove si trovano davvero nella stanza.
+/// Dots to frame, drawn where they really are in the room.
 struct Guida: View {
     @ObservedObject var c: Cattura
     let dimensione: CGSize
@@ -96,7 +96,7 @@ struct Guida: View {
     var body: some View {
         Canvas { ctx, size in
             let w = CGFloat(c.larghezza), h = CGFloat(c.altezza)
-            let scala = max(size.width / w, size.height / h)      // come l'anteprima (riempie lo schermo)
+            let scala = max(size.width / w, size.height / h)      // like the preview (fills the screen)
             let dx = (size.width - w * scala) / 2, dy = (size.height - h * scala) / 2
             let prossimo = c.fase == .scatto ? c.prossimo : nil
             for (i, b) in c.bersagli.enumerated() {
@@ -115,11 +115,11 @@ struct Guida: View {
                                with: .color(.white.opacity(0.85)), lineWidth: 2)
                 }
             }
-            // mirino al centro
+            // crosshair in the centre
             let m = CGPoint(x: size.width / 2, y: size.height / 2)
             ctx.stroke(Path(ellipseIn: CGRect(x: m.x - 26, y: m.y - 26, width: 52, height: 52)),
                        with: .color(c.fermo ? .white : .orange), lineWidth: 3)
-            // freccia verso il prossimo pallino se è fuori dallo schermo
+            // arrow towards the next dot if it is off screen
             if let i = prossimo {
                 let p = Geometria.proietta(c.bersagli[i], orientamento: c.orientamento, fuoco: c.fuoco,
                                            larghezza: c.larghezza, altezza: c.altezza)
@@ -171,18 +171,18 @@ struct Finito: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Text("Panorama pronto").font(.title2.bold()).foregroundStyle(.white)
+            Text("Panorama ready").font(.title2.bold()).foregroundStyle(.white)
             if let img = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: img).resizable().aspectRatio(2, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             }
-            Text("Mandalo al Mac con AirDrop. Lo trovi anche nell'app File → Sul mio iPhone → Foto 360.")
+            Text("Send it to your Mac with AirDrop. You can also find it in the Files app → On My iPhone → Foto 360.")
                 .font(.callout).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
             ShareLink(item: url) {
-                Label("Condividi / AirDrop", systemImage: "square.and.arrow.up")
+                Label("Share / AirDrop", systemImage: "square.and.arrow.up")
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
-            Button("Nuovo panorama", action: nuovo).buttonStyle(.bordered).tint(.white)
+            Button("New panorama", action: nuovo).buttonStyle(.bordered).tint(.white)
         }
         .padding()
     }

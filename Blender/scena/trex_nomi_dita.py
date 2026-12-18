@@ -1,18 +1,18 @@
-# Sistema i nomi delle dita: le dita della mano si chiamano DitoMano.N,
-# quelle del piede Dito.N. Toglie i doppioni tipo "Dito.1.R.001".
-# Come si usa: Scripting -> Open -> questo file -> Run Script (▶).
+# Fixes the finger names: hand fingers are called DitoMano.N,
+# foot toes Dito.N. Removes duplicates like "Dito.1.R.001".
+# How to use: Scripting -> Open -> this file -> Run Script (▶).
 
 import bpy
 
 arms = [o for o in bpy.context.scene.objects if o.type == 'ARMATURE']
 if len(arms) != 1:
-    raise RuntimeError("Mi aspetto uno scheletro solo.")
+    raise RuntimeError("Expected exactly one skeleton.")
 arm = arms[0]
 if bpy.context.object is not None and bpy.context.object.mode == 'EDIT':
     bpy.ops.object.mode_set(mode='OBJECT')
 ossa = arm.data.bones
 
-gruppi = []  # (lista ossa, nome base, lato)
+gruppi = []  # (bone list, base name, side)
 for s in ("L", "R"):
     for padre, base in ((f"Mano.{s}", "DitoMano"), (f"Metatarso.{s}", "Dito")):
         p = ossa.get(padre)
@@ -28,4 +28,4 @@ for figli, base, s in gruppi:
     for j, b in enumerate(figli):
         b.name = f"{base}.{j + 1}.{s}"
         fatto.append(b.name)
-print("Rinominate:", ", ".join(fatto))
+print("Renamed:", ", ".join(fatto))

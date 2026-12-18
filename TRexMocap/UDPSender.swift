@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// Manda i valori a Blender sul Mac stesso (127.0.0.1), senza passare da internet.
+/// Sends the values to Blender on the same Mac (127.0.0.1), without going through the internet.
 final class UDPSender {
     private var connection: NWConnection?
     private let queue = DispatchQueue(label: "trexmocap.udp")

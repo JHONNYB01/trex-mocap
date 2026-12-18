@@ -3,35 +3,35 @@ import simd
 import CoreGraphics
 import ImageIO
 
-/// Una foto scattata durante il giro, con l'orientamento del telefono in quel momento.
+/// A photo taken during the turn, with the phone's orientation at that moment.
 struct Scatto {
-    var inizio: Int               // dove comincia la foto nel blocco unico di pixel (BGRA)
+    var inizio: Int               // where the photo starts in the single pixel block (BGRA)
     var larghezza: Int
     var altezza: Int
-    var orientamento: simd_quatf  // porta le direzioni del telefono nel mondo (Z in alto)
-    var fuoco: Float              // lunghezza focale in pixel
+    var orientamento: simd_quatf  // maps phone directions into the world (Z up)
+    var fuoco: Float              // focal length in pixels
 }
 
-/// Geometria comune a guida e unione.
-/// Telefono in verticale: x a destra, y verso l'alto, la fotocamera guarda verso -z.
+/// Geometry shared by the guide and the stitching.
+/// Phone in portrait: x to the right, y up, the camera looks towards -z.
 enum Geometria {
-    /// Direzione nel mondo di un punto (u, v) dell'immagine panoramica.
-    /// Stessa convenzione di Blender (Environment Texture, equirettangolare):
-    /// u = 0.5 guarda verso +X, v = 1 è lo zenit.
+    /// World direction of a point (u, v) of the panoramic image.
+    /// Same convention as Blender (Environment Texture, equirectangular):
+    /// u = 0.5 looks towards +X, v = 1 is the zenith.
     static func direzione(u: Float, v: Float) -> SIMD3<Float> {
         let lon = (0.5 - u) * 2 * .pi
         let lat = (v - 0.5) * .pi
         return SIMD3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
     }
 
-    /// Direzione dal centro di un anello (latitudine, longitudine in gradi).
+    /// Direction from the centre of a ring (latitude, longitude in degrees).
     static func direzione(lat: Float, lon: Float) -> SIMD3<Float> {
         let a = lat * .pi / 180, b = lon * .pi / 180
         return SIMD3(cos(a) * cos(b), cos(a) * sin(b), sin(a))
     }
 
-    /// Dove cade una direzione del mondo nell'immagine della fotocamera (pixel),
-    /// oppure nil se sta dietro.
+    /// Where a world direction lands in the camera image (pixels),
+    /// or nil if it is behind.
     static func proietta(_ d: SIMD3<Float>, orientamento q: simd_quatf,
                          fuoco f: Float, larghezza w: Int, altezza h: Int) -> SIMD2<Float>? {
         let p = q.inverse.act(d)
@@ -40,7 +40,7 @@ enum Geometria {
                      Float(h) / 2 - f * p.y / -p.z)
     }
 
-    /// Bersagli da fotografare: anelli a diverse altezze, abbastanza fitti da sovrapporsi.
+    /// Targets to photograph: rings at different heights, dense enough to overlap.
     static func bersagli(campoOrizzontale: Float, campoVerticale: Float) -> [SIMD3<Float>] {
         var out: [SIMD3<Float>] = []
         let passoV = campoVerticale * 0.65
@@ -64,8 +64,8 @@ enum Geometria {
 }
 
 enum Panorama {
-    /// Unisce gli scatti in un'immagine equirettangolare BGRA larga `larghezza` (alta metà).
-    /// `dati` contiene tutte le foto una dopo l'altra (così non si duplicano in memoria).
+    /// Stitches the shots into an equirectangular BGRA image `larghezza` wide (half as tall).
+    /// `dati` contains all the photos one after another (so they aren't duplicated in memory).
     static func unisci(_ scatti: [Scatto], dati tutti: [UInt8], larghezza W: Int,
                        progresso: ((Double) -> Void)? = nil) -> [UInt8] {
         let H = W / 2
@@ -108,14 +108,14 @@ enum Panorama {
                                 let y = p.cy - p.f * q.y / -q.z
                                 let wf = Float(p.w - 1), hf = Float(p.h - 1)
                                 if x < 0 || y < 0 || x > wf || y > hf { continue }
-                                // più peso al centro della foto: i bordi si sfumano
+                                // more weight at the centre of the photo: the edges fade out
                                 let ex = min(x, wf - x) / (wf / 2)
                                 let ey = min(y, hf - y) / (hf / 2)
                                 var peso = ex * ey
-                                // quasi solo la foto più centrata: meno "fantasmi" dove le foto non combaciano
+                                // almost only the most centred photo: fewer "ghosts" where photos don't match
                                 peso = peso * peso * peso * peso * peso * peso
                                 if peso < 1e-6 { continue }
-                                // campionamento bilineare
+                                // bilinear sampling
                                 let x0 = Int(x), y0 = Int(y)
                                 let x1 = min(x0 + 1, p.w - 1), y1 = min(y0 + 1, p.h - 1)
                                 let fx = x - Float(x0), fy = y - Float(y0)
@@ -154,9 +154,9 @@ enum Panorama {
         return out
     }
 
-    /// Dove non c'è nessuna foto (fessure tra gli scatti, sotto i piedi) sfuma i colori
-    /// delle parti vicine: una griglia più piccola viene riempita dai bordi verso
-    /// l'interno e poi riportata a piena grandezza.
+    /// Where there is no photo (gaps between shots, under your feet) blends the colours
+    /// of nearby areas: a smaller grid is filled from the edges inwards
+    /// and then scaled back to full size.
     private static func riempiBuchi(_ img: inout [UInt8], pieno: [Bool], W: Int, H: Int) {
         guard pieno.contains(false) else { return }
         let k = 8
@@ -172,7 +172,7 @@ enum Panorama {
         }
         var noto = [Bool](repeating: false, count: gw * gh)
         for g in 0..<(gw * gh) where n[g] > 0 { col[g] /= n[g]; noto[g] = true }
-        // allarga i colori noti nelle celle vuote, un anello alla volta
+        // spread the known colours into empty cells, one ring at a time
         var giri = 0
         while noto.contains(false) && giri < gw + gh {
             var nuovo = noto, nuovoCol = col
@@ -183,7 +183,7 @@ enum Panorama {
                         let yy = y + dy
                         guard yy >= 0, yy < gh else { continue }
                         for dx in -1...1 {
-                            let xx = (x + dx + gw) % gw          // il panorama si richiude in orizzontale
+                            let xx = (x + dx + gw) % gw          // the panorama wraps around horizontally
                             if noto[yy * gw + xx] { acc += col[yy * gw + xx]; m += 1 }
                         }
                     }
@@ -192,7 +192,7 @@ enum Panorama {
             }
             noto = nuovo; col = nuovoCol; giri += 1
         }
-        // ammorbidisce le celle riempite
+        // smooth the filled cells
         for _ in 0..<2 {
             var liscio = col
             for y in 0..<gh {
@@ -207,7 +207,7 @@ enum Panorama {
             }
             col = liscio
         }
-        // riporta sui pixel vuoti, con interpolazione bilineare
+        // bring back onto the empty pixels, with bilinear interpolation
         for r in 0..<H {
             let fy = min(max((Float(r) + 0.5) / Float(k) - 0.5, 0), Float(gh - 1))
             let y0 = Int(fy), y1 = min(y0 + 1, gh - 1), ty = fy - Float(y0)

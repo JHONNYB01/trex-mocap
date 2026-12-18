@@ -3,7 +3,7 @@ import CoreMotion
 import UIKit
 import simd
 
-/// Ultima immagine arrivata dalla fotocamera (scritta dalla coda video, letta dal main).
+/// Latest image from the camera (written by the video queue, read by the main thread).
 final class UltimoFotogramma: @unchecked Sendable {
     private let blocco = NSLock()
     private var buffer: CVPixelBuffer?
@@ -21,8 +21,8 @@ final class Cattura: NSObject, ObservableObject {
     @Published var orientamento = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
     @Published var bersagli: [SIMD3<Float>] = []
     @Published var fatti: Set<Int> = []
-    @Published var fermo = false            // il telefono è abbastanza fermo per scattare
-    @Published var lampo = false            // per l'effetto "scatto"
+    @Published var fermo = false            // the phone is steady enough to take a shot
+    @Published var lampo = false            // for the "shutter" flash effect
 
     let sessione = AVCaptureSession()
     private(set) var larghezza = 1080
@@ -33,24 +33,24 @@ final class Cattura: NSObject, ObservableObject {
     private let ultimo = UltimoFotogramma()
     private let codaVideo = DispatchQueue(label: "video")
     private var dispositivo: AVCaptureDevice?
-    private var ricevitore: Ricevitore?        // tenuto qui: la fotocamera non lo trattiene
+    private var ricevitore: Ricevitore?        // kept here: the camera doesn't retain it
     private var scatti: [Scatto] = []
-    private var dati: [UInt8] = []          // tutte le foto in un unico blocco
+    private var dati: [UInt8] = []          // all photos in a single block
     private var ultimoScatto = Date.distantPast
     private var fermoDa: Date?
-    private var verso: Float = 0       // < 0: quaternione usato così, > 0: invertito
+    private var verso: Float = 0       // < 0: quaternion used as is, > 0: inverted
     private let vibra = UIImpactFeedbackGenerator(style: .medium)
 
     static let larghezzaPanorama = 4096
 
-    // MARK: avvio
+    // MARK: startup
     func avvia() async {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
-            fase = .errore("Senza fotocamera non posso fare il panorama. Attivala in Impostazioni → Foto 360.")
+            fase = .errore("Without the camera I can't make the panorama. Turn it on in Settings → Foto 360.")
             return
         }
         guard let cam = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-            fase = .errore("Non trovo la fotocamera posteriore.")
+            fase = .errore("Can't find the rear camera.")
             return
         }
         dispositivo = cam
@@ -68,12 +68,12 @@ final class Cattura: NSObject, ObservableObject {
         uscita.setSampleBufferDelegate(r, queue: codaVideo)
         if sessione.canAddOutput(uscita) { sessione.addOutput(uscita) }
         if let conn = uscita.connection(with: .video) {
-            if conn.isVideoRotationAngleSupported(90) { conn.videoRotationAngle = 90 }   // immagini in verticale
+            if conn.isVideoRotationAngleSupported(90) { conn.videoRotationAngle = 90 }   // portrait images
             if conn.isVideoStabilizationSupported { conn.preferredVideoStabilizationMode = .off }
         }
         sessione.commitConfiguration()
 
-        // campo visivo: videoFieldOfView è sul lato lungo del sensore (che in verticale è l'altezza)
+        // field of view: videoFieldOfView is along the long side of the sensor (which in portrait is the height)
         let campoLungo = cam.activeFormat.videoFieldOfView * .pi / 180
         fuoco = Float(altezza) / 2 / tan(campoLungo / 2)
         let campoO = 2 * atan(Float(larghezza) / 2 / fuoco) * 180 / .pi
@@ -91,7 +91,7 @@ final class Cattura: NSObject, ObservableObject {
         fase = .pronto
     }
 
-    /// Blocca esposizione, bilanciamento del bianco e fuoco: così le foto si uniscono senza stacchi.
+    /// Locks exposure, white balance and focus, so the photos stitch together without seams.
     func inizia() {
         if let cam = dispositivo, (try? cam.lockForConfiguration()) != nil {
             if cam.isExposureModeSupported(.locked) { cam.exposureMode = .locked }
@@ -120,10 +120,10 @@ final class Cattura: NSObject, ObservableObject {
         fase = .pronto
     }
 
-    // MARK: scatto automatico
+    // MARK: automatic shooting
     var avanti: SIMD3<Float> { orientamento.act(SIMD3(0, 0, -1)) }
 
-    /// Il bersaglio non ancora fotografato più vicino a dove guarda il telefono.
+    /// The not-yet-photographed target closest to where the phone is pointing.
     var prossimo: Int? {
         let a = avanti
         return bersagli.indices.filter { !fatti.contains($0) }
@@ -133,8 +133,8 @@ final class Cattura: NSObject, ObservableObject {
     private func aggiorna(_ m: CMDeviceMotion) {
         let q = m.attitude.quaternion
         let qa = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
-        // Verso del quaternione: lo verifico con la gravità misurata (che nel mondo punta in basso).
-        // Tengo la lettura che prevede meglio la gravità, mediata nel tempo.
+        // Quaternion direction: check it against the measured gravity (which points down in the world).
+        // Keep the reading that best predicts gravity, averaged over time.
         let g = simd_normalize(SIMD3(Float(m.gravity.x), Float(m.gravity.y), Float(m.gravity.z)))
         let giu = SIMD3<Float>(0, 0, -1)
         let ea = simd_length(qa.inverse.act(giu) - g)
@@ -142,7 +142,7 @@ final class Cattura: NSObject, ObservableObject {
         verso = max(-50, min(50, verso + (ea - eb)))
         orientamento = verso > 0 ? qa.inverse : qa
         let r = m.rotationRate
-        // fermo davvero: poca rotazione da almeno un quarto di secondo (foto non mosse)
+        // truly still: little rotation for at least a quarter of a second (no blurry photos)
         if sqrt(r.x * r.x + r.y * r.y + r.z * r.z) < 0.12 {
             if fermoDa == nil { fermoDa = Date() }
         } else {
@@ -170,7 +170,7 @@ final class Cattura: NSObject, ObservableObject {
                 memcpy(dst.baseAddress! + inizio + y * w * 4, base + y * riga, w * 4)
             }
         }
-        if w != larghezza || h != altezza {     // per sicurezza, se il formato è diverso
+        if w != larghezza || h != altezza {     // just in case the format is different
             fuoco *= Float(max(w, h)) / Float(max(larghezza, altezza))
             larghezza = w; altezza = h
         }
@@ -183,7 +183,7 @@ final class Cattura: NSObject, ObservableObject {
         if fatti.count == bersagli.count { unisci() }
     }
 
-    // MARK: unione
+    // MARK: stitching
     func unisci() {
         guard !scatti.isEmpty else { return }
         let foto = scatti
@@ -203,13 +203,13 @@ final class Cattura: NSObject, ObservableObject {
             let url = cartella.appendingPathComponent("Panorama360_\(formato.string(from: Date())).jpg")
             let ok = Panorama.immagine(bgra, larghezza: L, altezza: L / 2).map { Panorama.salvaJPEG($0, in: url) } ?? false
             await MainActor.run {
-                self?.fase = ok ? .finito(url) : .errore("Non sono riuscito a salvare il panorama.")
+                self?.fase = ok ? .finito(url) : .errore("Couldn't save the panorama.")
             }
         }
     }
 }
 
-/// Riceve le immagini dalla fotocamera su una coda in background.
+/// Receives the images from the camera on a background queue.
 final class Ricevitore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let ultimo: UltimoFotogramma
     init(_ u: UltimoFotogramma) { ultimo = u }

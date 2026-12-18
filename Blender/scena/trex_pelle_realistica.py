@@ -1,22 +1,22 @@
-# Pelle realistica per il T-rex.
+# Realistic skin for the T-rex.
 #
-# Uso: in Blender apri il file del T-rex, scheda Scripting, apri questo file
-# e premi Run Script. Puoi rieseguirlo quante volte vuoi: rifà i nodi da capo
-# (quelli aggiunti si chiamano "Pelle: ...", quelli tuoi non vengono toccati).
+# Use: in Blender open the T-rex file, Scripting tab, open this file
+# and press Run Script. You can rerun it as often as you like: it rebuilds the nodes from scratch
+# (the ones it adds are called "Pelle: ...", your own nodes are left alone).
 #
-# Cosa aggiunge al materiale "Body":
-#   - OCCLUSIONE: la texture LightingMap del modello (finora non usata) scurisce
-#     pieghe e spazi tra le squame -> profondità.
-#   - PELLE TRASLUCIDA (subsurface): la texture SubSurface del modello (finora
-#     non usata) dice dove la pelle è sottile; lì la luce passa e diventa rossastra.
-#   - CONTROMBREGGIATURA: pancia un po' più chiara, schiena più scura, come negli
-#     animali veri.
-#   - MACCHIE: variazioni di colore grandi e morbide, così la pelle non è uniforme.
-#   - RUVIDITÀ: più ruvida nelle pieghe, appena lucida sulle squame (velo umido).
-#   - MICRO SQUAME: rilievo finissimo sopra la normal map, visibile da vicino.
+# What it adds to the "Body" material:
+#   - OCCLUSION: the model's LightingMap texture (unused until now) darkens
+#     folds and gaps between scales -> depth.
+#   - TRANSLUCENT SKIN (subsurface): the model's SubSurface texture (unused
+#     until now) says where the skin is thin; there light passes through and turns reddish.
+#   - COUNTERSHADING: belly a bit lighter, back darker, as in
+#     real animals.
+#   - BLOTCHES: large, soft colour variations, so the skin isn't uniform.
+#   - ROUGHNESS: rougher in the folds, slightly glossy on the scales (moist sheen).
+#   - MICRO SCALES: very fine relief on top of the normal map, visible up close.
 #
-# Per vedere bene la pelle traslucida usa Cycles (Render Properties -> Render
-# Engine -> Cycles); funziona anche in EEVEE, un po' meno precisa.
+# To see the translucent skin properly use Cycles (Render Properties -> Render
+# Engine -> Cycles); it also works in EEVEE, a bit less accurately.
 
 import bpy
 import os
@@ -24,16 +24,16 @@ import os
 NOME_OGGETTO = "Tyrant_King_2"
 NOME_MATERIALE = "Body"
 
-OCCLUSIONE = 0.75        # quanto scuriscono le pieghe (0 = niente, 1 = pieno)
-TRASLUCIDA = 0.15        # quanta luce passa nella pelle sottile
-COLORE_SOTTO = (1.0, 0.32, 0.18)   # colore della luce che attraversa la pelle
-CONTROMBRA = 0.18        # pancia chiara / schiena scura
-MACCHIE = 0.15           # variazioni di colore grandi
-LUCIDO = 0.0             # velo lucido sulle squame (0.05 = pelle bagnata)
-SATURAZIONE = 1.15       # colore più vivo (1 = come la texture)
-RIFLESSO = 0.04          # quanto la pelle riflette la luce (il modello originale: 0 = opaca)
-SQUAME = 0.08            # micro rilievo delle squame (0 = spento)
-GRANDEZZA_SQUAMA = 0.006 # metri (a grandezza del modello)
+OCCLUSIONE = 0.75        # how much the folds darken (0 = none, 1 = full)
+TRASLUCIDA = 0.15        # how much light passes through thin skin
+COLORE_SOTTO = (1.0, 0.32, 0.18)   # colour of the light passing through the skin
+CONTROMBRA = 0.18        # light belly / dark back
+MACCHIE = 0.15           # large colour variations
+LUCIDO = 0.0             # glossy sheen on the scales (0.05 = wet skin)
+SATURAZIONE = 1.15       # more vivid colour (1 = as the texture)
+RIFLESSO = 0.04          # how much the skin reflects light (the original model: 0 = matte)
+SQUAME = 0.08            # micro relief of the scales (0 = off)
+GRANDEZZA_SQUAMA = 0.006 # metres (at model size)
 
 PREFISSO = "Pelle: "
 
@@ -48,8 +48,8 @@ def nodo(nt, tipo, nome, x, y, **valori):
 
 
 def ingresso(n, ident):
-    """Il nodo Mix ha più prese con lo stesso nome (numero, vettore, colore):
-    prendo quella del colore."""
+    """The Mix node has several sockets with the same name (float, vector, colour):
+    I take the colour one."""
     return next(x for x in list(n.inputs) + list(n.outputs) if x.identifier == ident and x.enabled)
 
 
@@ -57,11 +57,11 @@ def main():
     ogg = bpy.data.objects.get(NOME_OGGETTO)
     mat = bpy.data.materials.get(NOME_MATERIALE)
     if mat is None or not mat.use_nodes:
-        raise RuntimeError(f"Non trovo il materiale {NOME_MATERIALE}")
+        raise RuntimeError(f"Can't find the material {NOME_MATERIALE}")
     nt = mat.node_tree
     N, L = nt.nodes, nt.links
 
-    # ---- via i nodi messi da una volta precedente, e ricollega quelli originali
+    # ---- remove the nodes added by a previous run, and reconnect the original ones
     for n in [n for n in N if n.name.startswith(PREFISSO)]:
         N.remove(n)
     bsdf = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
@@ -81,7 +81,7 @@ def main():
     def immagine(nome_file, nome, x, y):
         percorso = os.path.join(cartella, nome_file)
         if not os.path.exists(percorso):
-            print("Manca la texture", percorso)
+            print("Missing texture", percorso)
             return None
         img = bpy.data.images.load(percorso, check_existing=True)
         img.colorspace_settings.name = 'Non-Color'
@@ -94,14 +94,14 @@ def main():
     X = bsdf.location.x - 900
     Y = bsdf.location.y + 700
 
-    # ---- coordinate dell'oggetto per macchie e squame
+    # ---- object coordinates for blotches and scales
     coord = nodo(nt, 'ShaderNodeTexCoord', "coordinate", X - 900, Y - 900)
 
-    # ---- colore
+    # ---- colour
     occl = immagine("Tyrant_King_2_LightingMap.jpeg", "occlusione (LightingMap)", X - 600, Y)
     colore = tex_col.outputs["Color"]
     if occl:
-        # la mappa è nera fuori dalle isole UV: la porto a 0.15..1 per non avere buchi neri
+        # the map is black outside the UV islands: remap it to 0.15..1 to avoid black holes
         lim = nodo(nt, 'ShaderNodeMapRange', "occlusione limiti", X - 300, Y,
                    **{"To Min": 0.15})
         L.new(occl.outputs["Color"], lim.inputs["Value"])
@@ -112,7 +112,7 @@ def main():
         L.new(lim.outputs["Result"], ingresso(mix, "B_Color"))
         colore = ingresso(mix, "Result_Color")
 
-    # pancia chiara, schiena scura: dalla normale (in alto = schiena)
+    # light belly, dark back: from the normal (up = back)
     sep = nodo(nt, 'ShaderNodeSeparateXYZ', "normale z", X - 600, Y - 350)
     L.new(coord.outputs["Normal"], sep.inputs["Vector"])
     cr = nodo(nt, 'ShaderNodeMapRange', "pancia-schiena", X - 300, Y - 350,
@@ -125,11 +125,11 @@ def main():
     L.new(cr.outputs["Result"], ingresso(mix2, "B_Color"))
     colore = ingresso(mix2, "Result_Color")
 
-    # macchie grandi e morbide
+    # large, soft blotches
     scala_ogg = max(ogg.scale.x, 1e-6) if ogg else 1.0
-    # le coordinate dell'oggetto sono in unità del modello: divido per la sua scala
+    # object coordinates are in model units: divide by its scale
     rum = nodo(nt, 'ShaderNodeTexNoise', "macchie", X - 600, Y - 650,
-               Scale=scala_ogg / 0.6, Detail=4.0, Roughness=0.55)   # macchie di circa 60 cm
+               Scale=scala_ogg / 0.6, Detail=4.0, Roughness=0.55)   # blotches of about 60 cm
     L.new(coord.outputs["Object"], rum.inputs["Vector"])
     ramp = nodo(nt, 'ShaderNodeMapRange', "macchie contrasto", X - 300, Y - 650,
                 **{"From Min": 0.38, "From Max": 0.62, "To Min": 0.8, "To Max": 1.12})
@@ -144,7 +144,7 @@ def main():
     L.new(ingresso(mix3, "Result_Color"), hsv.inputs["Color"])
     L.new(hsv.outputs["Color"], bsdf.inputs["Base Color"])
 
-    # ---- pelle traslucida
+    # ---- translucent skin
     sss = immagine("Tyrant_King_2_SubSurface.jpeg", "pelle sottile (SubSurface)", X - 600, Y - 1000)
     if sss:
         k = nodo(nt, 'ShaderNodeMath', "quanta luce passa", X, Y - 1000)
@@ -158,7 +158,7 @@ def main():
     bsdf.inputs["Subsurface Scale"].default_value = 0.005
     bsdf.subsurface_method = 'RANDOM_WALK_SKIN'
 
-    # ---- ruvidità: pieghe più ruvide, squame appena lucide
+    # ---- roughness: rougher folds, slightly glossy scales
     if inverti:
         rr = nodo(nt, 'ShaderNodeMapRange', "ruvidità limiti", X + 250, Y - 1300,
                   **{"To Min": 0.55, "To Max": 0.9})
@@ -178,11 +178,11 @@ def main():
             rough = piega.outputs["Value"]
         L.new(rough, bsdf.inputs["Roughness"])
     bsdf.inputs["Specular IOR Level"].default_value = RIFLESSO
-    bsdf.inputs["Specular Tint"].default_value = (1.0, 0.88, 0.74, 1.0)   # riflesso appena caldo
+    bsdf.inputs["Specular Tint"].default_value = (1.0, 0.88, 0.74, 1.0)   # slightly warm reflection
     bsdf.inputs["Coat Weight"].default_value = LUCIDO
     bsdf.inputs["Coat Roughness"].default_value = 0.3
 
-    # ---- micro squame sopra la normal map
+    # ---- micro scales on top of the normal map
     if SQUAME > 0:
         vor = nodo(nt, 'ShaderNodeTexVoronoi', "micro squame", X - 600, Y - 1700)
         vor.feature = 'DISTANCE_TO_EDGE'
@@ -202,7 +202,7 @@ def main():
     if mappa_n:
         mappa_n.inputs["Strength"].default_value = 1.2
 
-    print("Pelle realistica applicata al materiale", mat.name)
+    print("Realistic skin applied to material", mat.name)
 
 
 main()

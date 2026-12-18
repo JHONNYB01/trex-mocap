@@ -1,14 +1,14 @@
-# Dà i nomi e collega le ossa dello scheletro del T-rex.
+# Names and connects the bones of the T-rex skeleton.
 #
-# Come si usa:
-#   1. Salva il file .blend (così puoi sempre tornare indietro).
-#   2. Seleziona lo scheletro (Armature) nell'Outliner.
-#   3. Scheda Scripting -> Open -> questo file -> Run Script (triangolo ▶).
+# How to use:
+#   1. Save the .blend file (so you can always go back).
+#   2. Select the skeleton (Armature) in the Outliner.
+#   3. Scripting tab -> Open -> this file -> Run Script (▶ triangle).
 #
-# Lo script capisce da solo dov'è ogni osso guardando la sua posizione:
-# coda, colonna, collo, testa, mascella, gambe e braccine (.L / .R).
-# Mette i padri con "Keep Offset" e gira le ossa che puntano al contrario.
-# Non tocca il modello del dinosauro.
+# The script works out by itself where each bone is from its position:
+# tail, spine, neck, head, jaw, legs and little arms (.L / .R).
+# It sets parents with "Keep Offset" and flips bones that point the wrong way.
+# It doesn't touch the dinosaur model.
 
 import bpy
 import math
@@ -27,7 +27,7 @@ def trova_armatura():
     arms = [o for o in bpy.context.scene.objects if o.type == 'ARMATURE']
     if len(arms) == 1:
         return arms[0]
-    errore("Seleziona lo scheletro (clic su Armature nell'Outliner) e riprova.")
+    errore("Select the skeleton (click Armature in the Outliner) and try again.")
 
 
 def dist_punto_segmento(p, a, b):
@@ -54,7 +54,7 @@ def main():
     ossa = list(eb)
     n = len(ossa)
     if n < 10:
-        errore(f"Ho trovato solo {n} ossa: hai unito tutti gli scheletri con Ctrl+J?")
+        errore(f"Only found {n} bones: did you join all the skeletons with Ctrl+J?")
 
     M = arm.matrix_world
     seg = [(M @ b.head, M @ b.tail) for b in ossa]
@@ -64,8 +64,8 @@ def main():
     def d(i, j):
         return min((p - q).length for p in seg[i] for q in seg[j])
 
-    # --- Asse lungo (testa-coda) e asse laterale (fianco-fianco)
-    # (direzione principale delle ossa viste dall'alto)
+    # --- Long axis (head-tail) and lateral axis (side-to-side)
+    # (main direction of the bones seen from above)
     pts = [p for s in seg for p in s]
     cx = sum(p.x for p in pts) / len(pts)
     cy = sum(p.y for p in pts) / len(pts)
@@ -73,8 +73,8 @@ def main():
     syy = sum((p.y - cy) ** 2 for p in pts)
     sxy = sum((p.x - cx) * (p.y - cy) for p in pts)
     ang = 0.5 * math.atan2(2 * sxy, sxx - syy)
-    U = Vector((math.cos(ang), math.sin(ang), 0.0))   # asse lungo
-    W = Vector((-math.sin(ang), math.cos(ang), 0.0))  # asse laterale
+    U = Vector((math.cos(ang), math.sin(ang), 0.0))   # long axis
+    W = Vector((-math.sin(ang), math.cos(ang), 0.0))  # lateral axis
 
     def plat(p):
         return p.dot(W)
@@ -82,14 +82,14 @@ def main():
     off = [abs(plat(m) - centro_lat) for m in mid]
     Moff = max(off)
     if Moff < 1e-6:
-        errore("Tutte le ossa sono al centro: non trovo gambe e braccia.")
+        errore("All bones are in the middle: can't find legs and arms.")
 
     centrali = [i for i in range(n) if off[i] < 0.25 * Moff]
     laterali = [i for i in range(n) if i not in centrali]
     lato_pos = [i for i in laterali if plat(mid[i]) > centro_lat]
     lato_neg = [i for i in laterali if plat(mid[i]) <= centro_lat]
 
-    # --- Per ogni lato: separa gamba e braccio (gruppi di ossa vicine)
+    # --- For each side: separate leg and arm (groups of nearby bones)
     def gruppi(indici, tol):
         padre = {i: i for i in indici}
 
@@ -111,40 +111,40 @@ def main():
             g = gruppi(indici, f * L)
             if len(g) == 2:
                 g.sort(key=lambda gr: min(min(seg[i][0].z, seg[i][1].z) for i in gr))
-                return g[0], g[1]  # gamba = la più bassa
-        errore(f"Sul lato {nome_lato} non riesco a separare gamba e braccio. "
-               "Controlla che ogni lato abbia una gamba e un braccio.")
+                return g[0], g[1]  # leg = the lower one
+        errore(f"On side {nome_lato} I can't separate leg and arm. "
+               "Check that each side has one leg and one arm.")
 
     gamba_p, braccio_p = gamba_e_braccio(lato_pos, "+")
     gamba_n, braccio_n = gamba_e_braccio(lato_neg, "-")
 
-    # --- Dove guarda il dinosauro: le braccine stanno davanti alle gambe
+    # --- Which way the dinosaur faces: the little arms are in front of the legs
     def media(indici):
         return sum(mid[i].dot(U) for i in indici) / len(indici)
     segno = 1.0 if media(braccio_p + braccio_n) > media(gamba_p + gamba_n) else -1.0
     avanti = U * segno
-    sinistra = Vector((0, 0, 1)).cross(avanti)  # sinistra del dinosauro
+    sinistra = Vector((0, 0, 1)).cross(avanti)  # the dinosaur's left
 
-    def fc(p):  # quanto è avanti un punto
+    def fc(p):  # how far forward a point is
         return p.dot(avanti)
 
     suff_pos = ".L" if sinistra.dot(W) > 0 else ".R"
     suff_neg = ".R" if suff_pos == ".L" else ".L"
 
-    # --- Testa e mascella: le due ossa centrali più avanti
+    # --- Head and jaw: the two most forward central bones
     if len(centrali) < 5:
-        errore("Ho trovato troppe poche ossa al centro del corpo (colonna, collo, testa, coda).")
+        errore("Found too few bones in the middle of the body (spine, neck, head, tail).")
     davanti = sorted(centrali, key=lambda i: max(fc(seg[i][0]), fc(seg[i][1])), reverse=True)
     a, b = davanti[0], davanti[1]
     testa, mascella = (a, b) if mid[a].z >= mid[b].z else (b, a)
 
-    # --- Fianchi: dove partono le gambe
+    # --- Hips: where the legs start
     def cima(gr):
         return max((p for i in gr for p in seg[i]), key=lambda p: p.z)
     anca = (cima(gamba_p) + cima(gamba_n)) / 2
     anca -= W * (plat(anca) - centro_lat)
 
-    # --- Catena centrale: dalla testa si cammina di osso in osso fino alla coda
+    # --- Central chain: from the head walk bone by bone to the tail
     resto = [i for i in centrali if i not in (testa, mascella)]
     ordine = [testa]
     while resto:
@@ -153,7 +153,7 @@ def main():
         resto.remove(j)
     k = min(range(1, len(ordine)), key=lambda t: (mid[ordine[t]] - anca).length)
     bacino = ordine[k]
-    colonna = list(reversed(ordine[1:k]))  # dal bacino verso la testa
+    colonna = list(reversed(ordine[1:k]))  # from the pelvis towards the head
     coda = ordine[k + 1:]
 
     def catena(gr, inizio):
@@ -167,7 +167,7 @@ def main():
         return out
 
     def catena_migliore(gr):
-        # prova a partire da ogni osso e tiene la catena con i giunti più vicini
+        # tries starting from each bone and keeps the chain with the closest joints
         return min((catena(gr, s) for s in gr),
                    key=lambda c: sum(d(c[t], c[t + 1]) for t in range(len(c) - 1)))
 
@@ -179,7 +179,7 @@ def main():
         alto = lambda i: max(seg[i][0].z, seg[i][1].z)
         return c if alto(c[0]) >= alto(c[-1]) else c[::-1]
 
-    # --- Nomi e padri
+    # --- Names and parents
     nomi, padri = {}, {}
     nomi[bacino] = "Bacino"
     padri[bacino] = None
@@ -228,14 +228,14 @@ def main():
             prec = i
 
     if len(nomi) != n:
-        errore("Qualche osso non è stato riconosciuto: nessuna modifica fatta.")
+        errore("Some bone wasn't recognised: no changes made.")
 
-    # --- Applica: gira le ossa al contrario, poi nomi, poi padri
+    # --- Apply: flip reversed bones, then names, then parents
     for i, b in enumerate(ossa):
         h, t = seg[i]
         p = padri[i]
         if p is None or i == mascella:
-            giusto = fc(h) <= fc(t)  # bacino e mascella partono da dietro
+            giusto = fc(h) <= fc(t)  # pelvis and jaw start from the back
         else:
             pa, pb = seg[p]
             giusto = dist_punto_segmento(h, pa, pb) <= dist_punto_segmento(t, pa, pb)
@@ -257,10 +257,10 @@ def main():
     arm.data.show_names = True
     arm.show_in_front = True
 
-    righe = [f"{len(nomi)} ossa collegate.",
-             f"Colonna {nc - n_collo}, collo {n_collo}, coda {len(coda)}.",
-             f"Gambe {len(gamba_p)}+{len(gamba_n)}, braccine {len(braccio_p)}+{len(braccio_n)}.",
-             "Controlla i nomi nella vista 3D."]
+    righe = [f"{len(nomi)} bones connected.",
+             f"Spine {nc - n_collo}, neck {n_collo}, tail {len(coda)}.",
+             f"Legs {len(gamba_p)}+{len(gamba_n)}, little arms {len(braccio_p)}+{len(braccio_n)}.",
+             "Check the names in the 3D view."]
     print("\n".join(righe))
     return righe
 
@@ -278,9 +278,9 @@ def mostra(righe, titolo, icona):
 
 
 try:
-    mostra(main(), "Scheletro T-rex pronto", 'CHECKMARK')
+    mostra(main(), "T-rex skeleton ready", 'CHECKMARK')
 except RuntimeError as e:
     if bpy.context.object is not None and bpy.context.object.mode == 'EDIT':
         bpy.ops.object.mode_set(mode='OBJECT')
-    print("ERRORE:", e)
-    mostra([str(e)], "Non ho modificato niente", 'ERROR')
+    print("ERROR:", e)
+    mostra([str(e)], "Nothing was changed", 'ERROR')

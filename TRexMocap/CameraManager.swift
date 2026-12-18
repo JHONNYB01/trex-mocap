@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
 
-/// Gestisce la webcam: elenco delle telecamere, avvio e arresto.
+/// Manages the webcam: list of cameras, start and stop.
 final class CameraManager {
     let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
@@ -27,7 +27,7 @@ final class CameraManager {
     func configure(delegate: AVCaptureVideoDataOutputSampleBufferDelegate) {
         session.beginConfiguration()
         if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
-        output.alwaysDiscardsLateVideoFrames = true   // se Vision è lento, salta i fotogrammi vecchi
+        output.alwaysDiscardsLateVideoFrames = true   // if Vision is slow, skip old frames
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.setSampleBufferDelegate(delegate, queue: videoQueue)
         if session.canAddOutput(output) { session.addOutput(output) }
@@ -35,8 +35,8 @@ final class CameraManager {
     }
 
     func use(device: AVCaptureDevice) {
-        // Inquadratura automatica (Center Stage) dell'iPhone spenta: lo zoom che cambia da solo
-        // cambia la lunghezza delle ossa nell'immagine e la profondità calcolata impazzisce
+        // The iPhone's automatic framing (Center Stage) is turned off: a zoom that changes by itself
+        // changes the bone lengths in the image and the computed depth goes haywire
         AVCaptureDevice.centerStageControlMode = .app
         AVCaptureDevice.isCenterStageEnabled = false
         session.beginConfiguration()
@@ -49,9 +49,9 @@ final class CameraManager {
         session.commitConfiguration()
     }
 
-    /// Sceglie il formato con l'inquadratura più ampia: il 4:3 (per esempio 1920x1440 sull'iPhone)
-    /// usa tutto il sensore, mentre il 16:9 a 720p taglia sopra e sotto e sembra già zoomato.
-    /// Per riprendere una persona in piedi conta proprio l'altezza dell'inquadratura.
+    /// Picks the format with the widest field of view: 4:3 (for example 1920x1440 on the iPhone)
+    /// uses the whole sensor, while 16:9 at 720p crops top and bottom and already looks zoomed in.
+    /// To film a standing person, the height of the frame is what matters.
     private func sceltaFormatoLargo(_ device: AVCaptureDevice) {
         func dim(_ f: AVCaptureDevice.Format) -> CMVideoDimensions { CMVideoFormatDescriptionGetDimensions(f.formatDescription) }
         let adatti = device.formats.filter {
@@ -68,7 +68,7 @@ final class CameraManager {
         device.activeFormat = largo
         device.unlockForConfiguration()
         let d = dim(largo)
-        NSLog("camera %@", "\(device.localizedName): formato \(d.width)x\(d.height)")
+        NSLog("camera %@", "\(device.localizedName): format \(d.width)x\(d.height)")
     }
 
     func start() { videoQueue.async { if !self.session.isRunning { self.session.startRunning() } } }

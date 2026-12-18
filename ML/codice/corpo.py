@@ -1,17 +1,17 @@
-"""Rete che trova 23 punti: i 17 del corpo (stile COCO) + 6 dei piedi (alluce, mignolo, tallone),
-addestrata da noi su COCO-WholeBody.
+"""Network that finds 23 keypoints: the 17 body ones (COCO style) + 6 for the feet (big toe, small toe, heel),
+trained by me on COCO-WholeBody.
 
-Schema "top-down": si ritaglia la persona (riquadro), la rete produce 17 mappe di calore
-(una per articolazione) e il punto più caldo di ogni mappa è l'articolazione.
-Architettura: ResNet-18 (pesi di partenza ImageNet, transfer learning) + 3 strati di
-"deconvoluzione" che riportano la risoluzione a 1/4 dell'ingresso.
+"Top-down" scheme: the person is cropped (bounding box), the network outputs 17 heatmaps
+(one per joint) and the hottest point of each heatmap is the joint.
+Architecture: ResNet-18 (ImageNet starting weights, transfer learning) + 3
+"deconvolution" layers that bring the resolution back to 1/4 of the input.
 
-Uso:
+Usage:
   python corpo.py addestra --minuti 45
   python corpo.py valuta
 """
 import sys as _sys
-_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))   # per 'comune' anche con python -I
+_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))   # so 'comune' is found even with python -I
 import argparse
 import json
 import math
@@ -38,18 +38,18 @@ NOMI = ["naso", "occhio_sx", "occhio_dx", "orecchio_sx", "orecchio_dx",
         "fianco_sx", "fianco_dx", "ginocchio_sx", "ginocchio_dx", "caviglia_sx", "caviglia_dx",
         "alluce_sx", "mignolo_piede_sx", "tallone_sx", "alluce_dx", "mignolo_piede_dx", "tallone_dx"]
 J = len(NOMI)
-SCAMBIO = [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 20, 21, 22, 17, 18, 19]   # sinistra <-> destra
+SCAMBIO = [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 20, 21, 22, 17, 18, 19]   # left <-> right
 SIGMA_OKS = np.array([.26, .25, .25, .35, .35, .79, .79, .72, .72, .62, .62,
-                      1.07, 1.07, .87, .87, .89, .89, .68, .66, .66, .68, .66, .66]) / 10.0   # tolleranze COCO / WholeBody
-L, A = 192, 256          # ingresso (larghezza, altezza)
-HL, HA = L // 4, A // 4  # mappe di calore 48 x 64
+                      1.07, 1.07, .87, .87, .89, .89, .68, .66, .66, .68, .66, .66]) / 10.0   # COCO / WholeBody tolerances
+L, A = 192, 256          # input (width, height)
+HL, HA = L // 4, A // 4  # heatmaps 48 x 64
 MEDIA = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 DEV = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
-# ------------------------------------------------------------------ dati
+# ------------------------------------------------------------------ data
 def riquadro(bbox, allarga=1.25):
-    """Centro e dimensioni del ritaglio, con proporzioni 3:4 come l'ingresso."""
+    """Centre and size of the crop, with 3:4 proportions like the input."""
     x, y, w, h = bbox
     cx, cy = x + w / 2, y + h / 2
     if w > h * L / A:
@@ -60,10 +60,10 @@ def riquadro(bbox, allarga=1.25):
 
 
 def trasformazione(cx, cy, w, h, rot=0.0, flip=False):
-    """Matrice 2x3 che porta l'immagine originale nel ritaglio L x A."""
+    """2x3 matrix that maps the original image into the L x A crop."""
     s = L / w
     c, si = math.cos(math.radians(rot)), math.sin(math.radians(rot))
-    # ruota e scala attorno al centro della persona, poi porta il centro al centro del ritaglio
+    # rotate and scale around the person's centre, then move that centre to the centre of the crop
     M = np.array([[s * c, s * si, 0], [-s * si, s * c, 0]], dtype=np.float64)
     M[:, 2] = np.array([L / 2, A / 2]) - M[:, :2] @ np.array([cx, cy])
     if flip:
@@ -124,7 +124,7 @@ class Persone(torch.utils.data.Dataset):
         pt = (M[:, :2] @ k[:, :2].T).T + M[:, 2]
         if flip:
             pt, vis = pt[SCAMBIO], vis[SCAMBIO]
-        # mappe di calore gaussiane (sigma 2 pixel della mappa)
+        # Gaussian heatmaps (sigma 2 heatmap pixels)
         yy, xx = np.mgrid[0:HA, 0:HL].astype(np.float32)
         mappe = np.zeros((J, HA, HL), np.float32)
         for j in range(J):
@@ -138,7 +138,7 @@ class Persone(torch.utils.data.Dataset):
             torch.from_numpy(vis), torch.from_numpy(info), torch.from_numpy(k.astype(np.float64))
 
 
-# ------------------------------------------------------------------ rete
+# ------------------------------------------------------------------ network
 class ReteCorpo(nn.Module):
     def __init__(self, pesi_imagenet=True):
         super().__init__()
@@ -156,24 +156,24 @@ class ReteCorpo(nn.Module):
 
 
 def punti_da_mappe(m):
-    """Punti nel ritaglio L x A (metodo DARK, vedi comune.py) e fiducia."""
+    """Keypoints in the L x A crop (DARK method, see comune.py) and confidence."""
     p, val = punti_dark(m, 2.0)
     return p * 4, val
 
 
-# ------------------------------------------------------------------ addestramento
+# ------------------------------------------------------------------ training
 def addestra(minuti, lotto=48):
     dev = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     ds = Persone(test=False, aumenta=True)
     dl = torch.utils.data.DataLoader(ds, batch_size=lotto, shuffle=True, num_workers=6, timeout=120,
                                      drop_last=True, persistent_workers=True)
     rete = ReteCorpo().to(dev)
-    if (MODELLI / "corpo_23punti.pt").exists():          # riprende da dove era arrivato
+    if (MODELLI / "corpo_23punti.pt").exists():          # resumes from where it stopped
         rete.load_state_dict(torch.load(MODELLI / "corpo_23punti.pt", map_location=dev))
-        print("riparto dai pesi già addestrati", flush=True)
+        print("resuming from the already trained weights", flush=True)
     ottim = torch.optim.AdamW(rete.parameters(), lr=1e-3, weight_decay=1e-4)
     passi_epoca = len(dl)
-    print(f"addestramento: {len(ds)} persone, {passi_epoca} lotti per giro, {minuti} minuti", flush=True)
+    print(f"training: {len(ds)} people, {passi_epoca} batches per epoch, {minuti} minutes", flush=True)
     t0 = time.time()
     fine = t0 + minuti * 60
     passo, epoca, storia = 0, 0, []
@@ -186,7 +186,7 @@ def addestra(minuti, lotto=48):
             if stima_passi is None and passo == 30:
                 al_passo = (time.time() - t0) / 30
                 stima_passi = int(minuti * 60 / al_passo)
-                print(f"  {al_passo:.2f} s per lotto -> circa {stima_passi} lotti in tutto", flush=True)
+                print(f"  {al_passo:.2f} s per batch -> about {stima_passi} batches in total", flush=True)
             totale = stima_passi or 10 ** 9
             lr = 1e-3 * (min(1.0, passo / 300)) * (0.5 * (1 + math.cos(math.pi * min(1.0, passo / totale))))
             for g in ottim.param_groups:
@@ -203,12 +203,12 @@ def addestra(minuti, lotto=48):
             if time.time() > fine:
                 break
         storia.append({"giro": epoca, "perdita": somma / max(n, 1), "minuti": (time.time() - t0) / 60})
-        print(f"giro {epoca}: perdita {somma / max(n, 1):.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
+        print(f"epoch {epoca}: loss {somma / max(n, 1):.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
         torch.save(rete.state_dict(), MODELLI / "corpo_23punti.pt")
     json.dump(storia, open(MODELLI / "corpo_storia.json", "w"), indent=1)
 
 
-# ------------------------------------------------------------------ valutazione
+# ------------------------------------------------------------------ evaluation
 @torch.no_grad()
 def valuta(lotto=64, pesi=None, uscita="corpo_risultati.json"):
     dev = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
@@ -222,7 +222,7 @@ def valuta(lotto=64, pesi=None, uscita="corpo_risultati.json"):
         x = x.to(dev)
         m = rete(x)
         p1, _ = punti_da_mappe(m)
-        p2, _ = punti_da_mappe(rete(torch.flip(x, [3])))   # prova anche specchiata e fa la media
+        p2, _ = punti_da_mappe(rete(torch.flip(x, [3])))   # also tries the mirrored image and averages
         p2[..., 0] = (L - 1) - p2[..., 0]
         pt = (p1 + p2[:, SCAMBIO]) / 2
         for i in range(len(x)):
@@ -236,8 +236,8 @@ def valuta(lotto=64, pesi=None, uscita="corpo_risultati.json"):
             d2 = ((orig - vero[:, :2]) ** 2).sum(1)
             e = d2 / (2 * (area + 1e-9) * (2 * SIGMA_OKS) ** 2)
             if v[:17].any():
-                oks_tutti.append(float(np.exp(-e)[:17][v[:17]].mean()))   # OKS ufficiale: solo i 17 del corpo
-            # punto "giusto" se entro il 10% della diagonale del riquadro della persona
+                oks_tutti.append(float(np.exp(-e)[:17][v[:17]].mean()))   # official OKS: only the 17 body keypoints
+            # keypoint is "correct" if within 10% of the diagonal of the person's box
             soglia = 0.1 * math.sqrt(area / 0.53 + 1e-9)
             ok = np.sqrt(d2) < soglia
             giusti += ok & v

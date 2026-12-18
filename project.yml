@@ -12,7 +12,7 @@ targets:
       path: TRexMocap/Info.plist
       properties:
         CFBundleDisplayName: T-rex Mocap
-        NSCameraUsageDescription: "La webcam serve per seguire i movimenti del tuo corpo e animare il T-rex."
+        NSCameraUsageDescription: "The webcam is used to follow your body movements and animate the T-rex."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.trexmocap.app

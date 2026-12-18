@@ -1,8 +1,8 @@
-"""Prepara i dati di corpo+piedi (23 punti) e viso (68 punti) da COCO-WholeBody,
-solo per le foto già scaricate. Test = foto con id multiplo di 10 (mai viste in addestramento),
-la stessa regola usata per le mani.
+"""Prepares the body+feet (23 keypoints) and face (68 keypoints) data from COCO-WholeBody,
+only for the photos already downloaded. Test = photos whose id is a multiple of 10 (never seen in training),
+the same rule used for the hands.
 
-Uscita:
+Output:
   dati/wholebody/corpo23.json  [{file, img, test, persone: [{bbox, area, kpts (23x3)}]}]
   dati/wholebody/viso.json     [{file, img, test, box, kpts (68x3)}]
 """
@@ -31,7 +31,7 @@ def main():
             else:
                 piedi = p["foot_kpts"] if p.get("foot_valid") else [0.0] * 18
                 persone.append({"bbox": p["bbox"], "area": p["area"], "kpts": p["keypoints"] + piedi})
-            # mani (21 punti), con gomito e polso della persona per simulare il ritaglio dell'app
+            # hands (21 keypoints), with the person's elbow and wrist to simulate the app's crop
             for lato, chiave, ig, ip in (("L", "lefthand", 7, 9), ("R", "righthand", 8, 10)):
                 if not p.get(f"{chiave}_valid"):
                     continue
@@ -55,12 +55,12 @@ def main():
     json.dump(corpo, open(WB / "corpo23.json", "w"))
     json.dump(viso, open(WB / "viso.json", "w"))
     json.dump(mani, open(WB / "mani.json", "w"))
-    print(f"mani: {sum(not m['test'] for m in mani)} in addestramento, {sum(m['test'] for m in mani)} in test")
+    print(f"hands: {sum(not m['test'] for m in mani)} in training, {sum(m['test'] for m in mani)} in test")
     n = lambda lista, t: sum(len(c["persone"]) for c in lista if c["test"] == t)
     con_piedi = sum(1 for c in corpo for p in c["persone"] if any(p["kpts"][51 + 3 * j + 2] > 0 for j in range(6)))
-    print(f"corpo+piedi: {n(corpo, False)} persone in addestramento, {n(corpo, True)} in test "
-          f"({con_piedi} con i piedi annotati)")
-    print(f"viso: {sum(not v['test'] for v in viso)} in addestramento, {sum(v['test'] for v in viso)} in test")
+    print(f"body+feet: {n(corpo, False)} people in training, {n(corpo, True)} in test "
+          f"({con_piedi} with annotated feet)")
+    print(f"face: {sum(not v['test'] for v in viso)} in training, {sum(v['test'] for v in viso)} in test")
 
 
 if __name__ == "__main__":

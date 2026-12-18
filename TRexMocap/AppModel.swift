@@ -5,9 +5,9 @@ import CoreImage
 import AppKit
 import simd
 
-/// Tiene insieme webcam, Vision, calibrazione, filtri e invio a Blender.
+/// Ties together the webcam, Vision, calibration, filters and sending to Blender.
 final class AppModel: ObservableObject {
-    // stato mostrato a schermo
+    // state shown on screen
     @Published var cameras: [AVCaptureDevice] = []
     @Published var selectedCameraID: String = "" { didSet { switchCamera() } }
     @Published var cameraAllowed: Bool? = nil
@@ -23,7 +23,7 @@ final class AppModel: ObservableObject {
     @Published var portText = "9100" { didSet { updateSender() } }
     @Published var recording = false
     @Published var showLabels = true
-    /// true = corpo e dita trovati dalle NOSTRE reti (addestrate da noi), false = Apple Vision
+    /// true = body and fingers found by OUR networks (trained by us), false = Apple Vision
     @Published var usaNostra = false {
         didSet {
             engine.usaNostro = usaNostra
@@ -32,7 +32,7 @@ final class AppModel: ObservableObject {
         }
     }
     var nostraDisponibile: Bool { engine.nostro.pronto }
-    // seconda camera (laterale, es. iPhone)
+    // second camera (side view, e.g. an iPhone)
     @Published var sideCameraID: String = "" { didSet { switchSide() } }
     @Published var sideFrame: CGImage? = nil
     @Published var sidePoints: [String: CGPoint] = [:]
@@ -41,8 +41,8 @@ final class AppModel: ObservableObject {
     @Published var sideFps: Double = 0
     @Published var sideAligned = false
     @Published var fusionActive = false
-    // regista AI
-    @Published var directorText = "Il T-rex annusa l'aria, si accorge di qualcosa e ruggisce"
+    // AI director
+    @Published var directorText = "The T-rex sniffs the air, notices something and roars"
     @Published var directorBusy = false
     @Published var directorResult: String? = nil
     @Published var directorError: String? = nil
@@ -59,7 +59,7 @@ final class AppModel: ObservableObject {
     private let sender = UDPSender()
     private let ciContext = CIContext()
 
-    // stato usato dalla coda video (protetto dal lucchetto)
+    // state used by the video queue (protected by the lock)
     private let lock = NSLock()
     private var calibration = Calibration()
     private let mouth = MouthTracker()
@@ -72,7 +72,7 @@ final class AppModel: ObservableObject {
     private var lastValues: [String: Float] = [:]
     private var frameTimes: [Double] = []
     private var lastUIUpdate: Double = 0
-    private var recFrames: [RecordedFrame]? = nil   // nil = non sto registrando
+    private var recFrames: [RecordedFrame]? = nil   // nil = not recording
     private var recStart: Double = 0
     private var isPlaying = false
 
@@ -125,7 +125,7 @@ final class AppModel: ObservableObject {
         sideCamera.start()
     }
 
-    /// Camera laterale: tiene solo l'ultimo scheletro, che la frontale userà per la fusione.
+    /// Side camera: keeps only the latest skeleton, which the front camera will use for fusion.
     private func handleSide(sample: BodySample?, points: [String: CGPoint], size: CGSize, pixels: CVPixelBuffer) {
         let now = CACurrentMediaTime()
         lock.lock()
@@ -154,7 +154,7 @@ final class AppModel: ObservableObject {
         if sending, let p = UInt16(portText) { sender.open(port: p) } else { sender.close() }
     }
 
-    /// Conto alla rovescia di 3 secondi, poi registra la posa neutra per mezzo secondo.
+    /// 3-second countdown, then records the neutral pose for half a second.
     func startCalibration() {
         countdown = 3
         tick()
@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: coda video
+    // MARK: video queue
 
     private func handle(sample original: BodySample?, points: [String: CGPoint], size: CGSize, pixels: CVPixelBuffer) {
         let now = CACurrentMediaTime()
@@ -189,7 +189,7 @@ final class AppModel: ObservableObject {
         frameTimes.append(now)
         frameTimes.removeAll { now - $0 > 1 }
 
-        // seconda camera: se c'è uno scheletro laterale recente e le camere sono allineate, unisci
+        // second camera: if there is a recent side skeleton and the cameras are aligned, fuse them
         var sideSnap: (j: Skeleton, dir: SIMD3<Float>)? = nil
         if let ls = latestSide, now - ls.t < 0.25 { sideSnap = (ls.j, ls.dir) }
         if var s = sample, let snap = sideSnap, let q = sideAlign, let fd = s.camDir {
@@ -206,10 +206,10 @@ final class AppModel: ObservableObject {
             if ok, calibrationFrames != nil, let o = original {
                 calibrationFrames!.append((o, sideSnap))
                 if calibrationFrames!.count >= 15 {
-                    // allinea la camera laterale alla frontale con la posa neutra
+                    // align the side camera to the front one using the neutral pose
                     let pairs = calibrationFrames!.compactMap { f in f.side.map { (f.front.j, $0.j) } }
                     sideAlign = pairs.count >= 8 ? Fusion.align(pairs: pairs) : nil
-                    // posa neutra calcolata come verrà calcolata dopo (unita, se ci sono due camere)
+                    // neutral pose computed the same way it will be computed later (fused, if there are two cameras)
                     let raws = calibrationFrames!.map { f -> [String: Float] in
                         var s2 = f.front
                         if let q = sideAlign, let side = f.side, let fd = s2.camDir {
@@ -235,7 +235,7 @@ final class AppModel: ObservableObject {
                     filters[k] = f
                     out[k] = f.filter(v, t: now)
                 }
-                // se per un attimo non vede bocca o mani, tiene l'ultimo valore
+                // if the mouth or hands are lost for a moment, keep the last value
                 for (k, v) in lastValues where out[k] == nil { out[k] = v }
                 lastValues = out
             } else {
@@ -257,7 +257,7 @@ final class AppModel: ObservableObject {
         if !isPlaying { sender.send(values: out, tracking: ok) }
 
         if updateUI || justCalibrated {
-            // l'immagine mostrata è la stessa analizzata da Vision: video e scheletro coincidono
+            // the image shown is the same one Vision analysed: video and skeleton line up
             let ci = CIImage(cvPixelBuffer: pixels)
             let image = ciContext.createCGImage(ci, from: ci.extent)
             DispatchQueue.main.async {
@@ -275,7 +275,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: registrazione su file
+    // MARK: recording to file
 
     func toggleRecording() {
         if recording { stopRecording() } else { startRecording() }
@@ -294,11 +294,11 @@ final class AppModel: ObservableObject {
         do {
             lastSavedJSON = try RecordingWriter.save(frames: frames, calibrated: calibrated)
         } catch {
-            saveError = "Non sono riuscito a salvare: \(error.localizedDescription)"
+            saveError = "Couldn't save: \(error.localizedDescription)"
         }
     }
 
-    // MARK: regista AI
+    // MARK: AI director
 
     var directorAvailable: Bool { Director.available }
     var directorUnavailableReason: String { Director.unavailableReason }
@@ -317,22 +317,22 @@ final class AppModel: ObservableObject {
             let slug = m.nome.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" }
             lastSavedJSON = try RecordingWriter.save(
                 frames: frames, calibrated: true, prefix: "ai_" + (slug.isEmpty ? "mossa" : String(slug.prefix(30))),
-                extra: ["richiesta": text, "spiegazione": m.spiegazione, "generato_da": "Apple Intelligence (sul Mac)"])
-            directorResult = "\(m.nome) – \(String(format: "%.1f", m.durata)) s, \(m.pose.count) pose chiave.\n\(m.spiegazione)"
+                extra: ["richiesta": text, "spiegazione": m.spiegazione, "generato_da": "Apple Intelligence (on the Mac)"])
+            directorResult = "\(m.nome) – \(String(format: "%.1f", m.durata)) s, \(m.pose.count) key poses.\n\(m.spiegazione)"
             play(frames)
         } catch {
-            directorError = "Il modello non è riuscito a creare la mossa: \(error.localizedDescription)"
+            directorError = "The model couldn't create the move: \(error.localizedDescription)"
         }
     }
 
     func replayMove() { play(lastMove) }
 
-    /// Manda la mossa a Blender in tempo reale, come se fosse il mocap.
+    /// Sends the move to Blender in real time, as if it were the mocap.
     private func play(_ frames: [RecordedFrame]) {
         guard !frames.isEmpty else { return }
         lock.lock(); isPlaying = true; lock.unlock()
         playing = true
-        let q = DispatchQueue(label: "regista")
+        let q = DispatchQueue(label: "director")
         let start = DispatchTime.now()
         for f in frames {
             q.asyncAfter(deadline: start + f.t) { [weak self] in self?.sender.send(values: f.v, tracking: true) }

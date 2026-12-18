@@ -1,19 +1,19 @@
-# Ricollega la pelle del T-rex allo scheletro, in modo pulito.
+# Reconnects the T-rex skin to the skeleton, cleanly.
 #
-# PRIMA di lanciarlo: Edit -> Undo History e torna al punto in cui lo
-# scheletro era dentro il dinosauro. Poi salva il file (Cmd+S).
+# BEFORE running it: Edit -> Undo History and go back to the point where the
+# skeleton was inside the dinosaur. Then save the file (Cmd+S).
 #
-# Come si usa: scheda Scripting -> Open -> questo file -> Run Script (▶).
+# How to use: Scripting tab -> Open -> this file -> Run Script (▶).
 #
-# Cosa fa:
-#   1. rimette lo scheletro in posa di riposo
-#   2. stacca il dinosauro dallo scheletro e toglie il vecchio collegamento
-#   3. azzera rotazione e scala di entrambi (senza spostare niente)
-#   4. divide l'osso Colonna.1 in Colonna.1 + Collo.1 + Collo.2 (se manca il collo)
-#   5. collega tutte le dita dei piedi al Metatarso e le chiama Dito.1/2/3
-#   6. unisce i punti doppi del dinosauro
-#   7. ricollega con "Automatic Weights"; se Blender fallisce, riprova
-#      ingrandendo tutto x10 e x100 (il trucco della scala) e poi rimpicciolisce.
+# What it does:
+#   1. puts the skeleton back in rest pose
+#   2. detaches the dinosaur from the skeleton and removes the old binding
+#   3. applies rotation and scale on both (without moving anything)
+#   4. splits the Colonna.1 bone into Colonna.1 + Collo.1 + Collo.2 (if the neck is missing)
+#   5. connects all the toes to the Metatarsus and names them Dito.1/2/3
+#   6. merges the dinosaur's duplicate vertices
+#   7. reconnects with "Automatic Weights"; if Blender fails, retries
+#      scaling everything up x10 and x100 (the scale trick) and then scales back down.
 
 import bpy
 import bmesh
@@ -29,11 +29,11 @@ def trova_oggetti():
     scena = bpy.context.scene
     arms = [o for o in scena.objects if o.type == 'ARMATURE']
     if len(arms) != 1:
-        errore(f"Mi aspetto uno scheletro solo, ne ho trovati {len(arms)}.")
+        errore(f"Expected exactly one skeleton, found {len(arms)}.")
     arm = arms[0]
     meshes = [o for o in scena.objects if o.type == 'MESH']
     if not meshes:
-        errore("Non trovo il modello del dinosauro.")
+        errore("Can't find the dinosaur model.")
     legati = [o for o in meshes if o.parent == arm or
               any(m.type == 'ARMATURE' and m.object == arm for m in o.modifiers)]
     if len(legati) == 1:
@@ -54,8 +54,8 @@ def controlla_scheletro_dentro(arm, mesh):
     estremi = [aw @ p for b in arm.data.bones for p in (b.head_local, b.tail_local)]
     dentro = sum(all(lo[k] <= p[k] <= hi[k] for k in range(3)) for p in estremi)
     if dentro < 0.85 * len(estremi):
-        errore("Lo scheletro esce dal dinosauro. Fai prima Edit > Undo History "
-               "e torna a quando le ossa erano dentro il corpo.")
+        errore("The skeleton sticks out of the dinosaur. First do Edit > Undo History "
+               "and go back to when the bones were inside the body.")
 
 
 def modo_oggetto(attivo):
@@ -101,18 +101,18 @@ def azzera_trasformazioni(arm, mesh):
     arm.data.transform(aw)
     arm.matrix_world = Matrix.Identity(4)
     bpy.context.view_layer.update()
-    for o, w in figli.items():  # altri oggetti attaccati allo scheletro restano dove sono
+    for o, w in figli.items():  # other objects attached to the skeleton stay where they are
         o.matrix_world = w
 
 
 def sistema_ossa(arm):
-    """Divide il collo e collega le dita. Restituisce cosa ha fatto."""
+    """Splits the neck and connects the toes. Returns what it did."""
     fatto = []
     modo_oggetto(arm)
     bpy.ops.object.mode_set(mode='EDIT')
     eb = arm.data.edit_bones
 
-    # --- Collo
+    # --- Neck
     ha_collo = any(b.name.startswith("Collo") for b in eb)
     colonne = [b for b in eb if b.name.startswith("Colonna.")]
     testa = eb.get("Testa")
@@ -130,9 +130,9 @@ def sistema_ossa(arm):
         c2.parent, c2.use_connect = c1, True
         testa.use_connect = False
         testa.parent = c2
-        fatto.append("Collo diviso in Colonna.1 + Collo.1 + Collo.2")
+        fatto.append("Neck split into Colonna.1 + Collo.1 + Collo.2")
 
-    # --- Dita dei piedi
+    # --- Toes
     for s in ("L", "R"):
         met = eb.get(f"Metatarso.{s}")
         if met is None:
@@ -157,7 +157,7 @@ def sistema_ossa(arm):
             b.parent = met
             b.name = f"_dito_tmp_{s}_{k}"
         mano = eb.get(f"Mano.{s}")
-        if mano is not None:  # le dita della mano si chiamano DitoMano
+        if mano is not None:  # hand fingers are called DitoMano
             dm = [b for b in eb if b.parent == mano]
             for k, b in enumerate(dm):
                 b.name = f"_ditomano_tmp_{s}_{k}"
@@ -166,7 +166,7 @@ def sistema_ossa(arm):
         for k, b in enumerate(dita):
             b.name = f"Dito.{k + 1}.{s}"
         if dita:
-            fatto.append(f"{len(dita)} dita del piede .{s} collegate al Metatarso")
+            fatto.append(f"{len(dita)} toes of foot .{s} connected to the Metatarsus")
 
     bpy.ops.object.mode_set(mode='OBJECT')
     return fatto
@@ -223,10 +223,10 @@ def main():
     azzera_trasformazioni(arm, mesh)
     righe = sistema_ossa(arm)
     tolti = unisci_punti_doppi(mesh)
-    righe.append(f"Punti doppi uniti: {tolti}")
+    righe.append(f"Duplicate vertices merged: {tolti}")
 
     senza = collega(arm, mesh)
-    tentativo = "normale"
+    tentativo = "normal"
     for f in (10, 100):
         if not senza:
             break
@@ -235,20 +235,20 @@ def main():
         scala_entrambi(arm, mesh, f)
         senza = collega(arm, mesh)
         scala_entrambi(arm, mesh, 1 / f)
-        tentativo = f"con il trucco della scala x{f}"
+        tentativo = f"with the x{f} scale trick"
 
     arm.data.show_names = True
     arm.show_in_front = True
     modo_oggetto(arm)
 
-    righe.append(f"Pelle collegata ({tentativo}).")
+    righe.append(f"Skin connected ({tentativo}).")
     if senza:
-        righe.append("Ossa ancora senza pesi: " + ", ".join(senza))
-        righe.append("Mandami questo elenco.")
-        titolo, icona = "Fatto, ma con qualche problema", 'ERROR'
+        righe.append("Bones still without weights: " + ", ".join(senza))
+        righe.append("Send me this list.")
+        titolo, icona = "Done, but with some problems", 'ERROR'
     else:
-        righe.append("Tutte le ossa muovono la pelle.")
-        titolo, icona = "Pelle collegata", 'CHECKMARK'
+        righe.append("All bones move the skin.")
+        titolo, icona = "Skin connected", 'CHECKMARK'
     print("\n".join(righe))
     return righe, titolo, icona
 
@@ -271,5 +271,5 @@ try:
 except RuntimeError as e:
     if bpy.context.object is not None and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
-    print("ERRORE:", e)
-    mostra([str(e)], "Non ho modificato niente", 'ERROR')
+    print("ERROR:", e)
+    mostra([str(e)], "Nothing was changed", 'ERROR')

@@ -1,5 +1,5 @@
-"""Simula il ritaglio delle mani fatto dall'APP (dal gomito e dal polso della persona, non dal
-riquadro vero della mano) e misura la precisione delle dita con uno o più passaggi.
+"""Simulates the hand crop done by the APP (from the person's elbow and wrist, not from the
+true hand box) and measures finger accuracy with one or more passes.
 
   python prova_mani_app.py [--pesi file.pt] [--lato 160]
 """
@@ -26,7 +26,7 @@ rete.load_state_dict(torch.load(a.pesi, map_location=dev))
 rete.eval()
 voci = [m for m in json.load(open(mani.WB / "mani.json")) if m["test"] and m["braccio"][2] > 0 and m["braccio"][5] > 0]
 voci = voci[: a.quante]
-print(f"mani di test con gomito e polso visibili: {len(voci)}")
+print(f"test hands with visible elbow and wrist: {len(voci)}")
 
 
 @torch.no_grad()
@@ -62,7 +62,7 @@ for m in voci:
     avamb = math.hypot(fx, fy)
     if avamb < 8:
         continue
-    p, c = passa(img, wx + 0.33 * fx, wy + 0.33 * fy, avamb * 1.2, flip)     # come nell'app
+    p, c = passa(img, wx + 0.33 * fx, wy + 0.33 * fy, avamb * 1.2, flip)     # as in the app
     conta("app: 1 passaggio", p)
     for n in (2, 3):
         if (c > 0.08).sum() >= 10:

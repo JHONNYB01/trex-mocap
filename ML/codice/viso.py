@@ -1,15 +1,15 @@
-"""Rete che trova i 68 punti del viso (contorno, sopracciglia, naso, occhi, labbra), addestrata da noi
-su COCO-WholeBody.
+"""Network that finds the 68 face keypoints (jawline, eyebrows, nose, eyes, lips), trained by me
+on COCO-WholeBody.
 
-Ingresso: il ritaglio quadrato del viso (160x160).
-Architettura: ResNet-18 (pesi di partenza ImageNet) + 3 deconvoluzioni -> 68 mappe di calore 40x40.
+Input: the square crop of the face (160x160).
+Architecture: ResNet-18 (ImageNet starting weights) + 3 deconvolutions -> 68 heatmaps 40x40.
 
-Uso:
+Usage:
   python viso.py addestra --minuti 25
   python viso.py valuta
 """
 import sys as _sys
-_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))   # per 'comune' anche con python -I
+_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))   # so 'comune' is found even with python -I
 import argparse
 import json
 import math
@@ -112,7 +112,7 @@ class ReteViso(nn.Module):
 
 
 def punti_da_mappe(m):
-    """Punti nel ritaglio (metodo DARK, vedi comune.py) e fiducia."""
+    """Keypoints in the crop (DARK method, see comune.py) and confidence."""
     p, val = punti_dark(m, 1.5)
     return p * 4, val
 
@@ -123,11 +123,11 @@ def addestra(minuti, lotto=64):
     dl = torch.utils.data.DataLoader(ds, batch_size=lotto, shuffle=True, num_workers=6, timeout=120,
                                      drop_last=True, persistent_workers=True)
     rete = ReteViso().to(dev)
-    if (MODELLI / "viso_68punti.pt").exists():          # riprende da dove era arrivato
+    if (MODELLI / "viso_68punti.pt").exists():          # resumes from where it stopped
         rete.load_state_dict(torch.load(MODELLI / "viso_68punti.pt", map_location=dev))
-        print("riparto dai pesi già addestrati", flush=True)
+        print("resuming from the already trained weights", flush=True)
     ottim = torch.optim.AdamW(rete.parameters(), lr=1e-3, weight_decay=1e-4)
-    print(f"addestramento viso: {len(ds)} visi, {minuti} minuti", flush=True)
+    print(f"face training: {len(ds)} faces, {minuti} minutes", flush=True)
     t0 = time.time()
     fine = t0 + minuti * 60
     passo, giro, stima, storia = 0, 0, None, []
@@ -138,7 +138,7 @@ def addestra(minuti, lotto=64):
         for x, mappe, vis, _, _ in dl:
             if stima is None and passo == 30:
                 stima = int(minuti * 60 / ((time.time() - t0) / 30))
-                print(f"  circa {stima} lotti in tutto", flush=True)
+                print(f"  about {stima} batches in total", flush=True)
             tot = stima or 10 ** 9
             lr = 1e-3 * min(1.0, passo / 300) * 0.5 * (1 + math.cos(math.pi * min(1.0, passo / tot)))
             for g in ottim.param_groups:
@@ -154,7 +154,7 @@ def addestra(minuti, lotto=64):
             if time.time() > fine:
                 break
         storia.append({"giro": giro, "perdita": somma / max(n, 1)})
-        print(f"giro {giro}: perdita {somma / max(n, 1):.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
+        print(f"epoch {giro}: loss {somma / max(n, 1):.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
         torch.save(rete.state_dict(), MODELLI / "viso_68punti.pt")
     json.dump(storia, open(MODELLI / "viso_storia.json", "w"), indent=1)
 
@@ -170,8 +170,8 @@ def valuta(pesi=None, uscita="viso_risultati.json"):
     giusti, contati, errori = np.zeros(NP), np.zeros(NP), []
     for x, _, vis, vero, lato in dl:
         pt, _ = punti_da_mappe(rete(x.to(dev)).float().cpu())
-        d = torch.linalg.norm(pt - vero, dim=-1)                       # pixel del ritaglio
-        rel = (d / lato[:, None]).numpy()                              # rispetto alla grandezza della mano
+        d = torch.linalg.norm(pt - vero, dim=-1)                       # crop pixels
+        rel = (d / lato[:, None]).numpy()                              # relative to the face size
         v = vis.numpy() > 0
         giusti += ((rel < 0.1) & v).sum(0)
         contati += v.sum(0)
