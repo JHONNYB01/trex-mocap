@@ -20,13 +20,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----
-
-This licence covers the code, the Blender add-on and scripts, and the trained
-networks in this repository. It does NOT cover:
-
-- the T-rex model and its textures ("Tyrant King - Tyrannosaurus" by Marcel
-  Schanz), which remain under CC BY 4.0
-  (https://creativecommons.org/licenses/by/4.0/);
-- the COCO-WholeBody annotations (CC BY 4.0) and COCO images used for training,
-  which keep their own licences.
